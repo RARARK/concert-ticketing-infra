@@ -103,6 +103,11 @@ def main():
     summarize("장애", fault, t)
     summarize("복구 후", recov, t)
 
+    # probe 시간 범위가 장애·복구 구간을 덮지 못하면 측정으로 쓸 수 없다
+    if not base or not fault or not recov:
+        print("\n측정 무효: 기준·장애·복구 후 구간 중 요청이 없는 구간이 있다 (probe 시간 범위와 주입·복구 시각을 확인)")
+        sys.exit(3)
+
     # 감지·제외
     print("\n감지·제외")
     i0 = next((i for i, r in enumerate(rows) if r["sent"] >= a.inject), None)
