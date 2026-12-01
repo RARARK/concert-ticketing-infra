@@ -1,0 +1,17 @@
+# 이 파일을 terraform.tfvars로 복사한 뒤 실제 값을 넣는다. terraform.tfvars는 커밋하지 않는다.
+
+api_url     = "https://<Solid Cloud API 주소>/client/api"
+api_key     = "<API 키>"
+secret_key  = "<시크릿 키>"
+name_prefix = "<학번>"
+
+# Windows(C:\Users\<사용자>\.ssh\id_ed25519.pub)와 WSL(~/.ssh/id_ed25519.pub) 공개키를 모두 넣는다.
+ssh_public_keys = [
+  "ssh-ed25519 AAAAexampleWindowsKey user@windows",
+  "ssh-ed25519 AAAAexampleWslKey user@wsl",
+]
+
+# 기본값을 바꿀 때만 주석 해제
+# web_count          = 2
+# vpn_cidr           = "10.0.0.10/32"   # VPN SNAT 주소 (클라이언트 대역 10.8.0.0/24가 아님)
+# http_allowed_cidrs = ["10.0.0.10/32", "192.168.0.0/24"]

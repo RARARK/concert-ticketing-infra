@@ -1,0 +1,88 @@
+#cloud-config
+# Stage1 spike loadgen VM: k6 (GitHub 릴리스 tarball, 체크섬 검증)
+# SSH 공개키 인증만 사용한다.
+ssh_pwauth: false
+disable_root: true
+ssh_authorized_keys:
+%{ for k in ssh_public_keys ~}
+  - ${jsonencode(k)}
+%{ endfor ~}
+
+# 단계별 시각 기록: /var/lib/spike-timestamps, 형식 "<단계> <epoch초.밀리초> <ISO 8601>"
+bootcmd:
+  - echo "cloudinit_start $(date +%s.%3N) $(date --iso-8601=seconds)" >> /var/lib/spike-timestamps
+
+# package_update/packages 모듈은 쓰지 않는다 (egress 대기 후 runcmd에서 설치).
+
+write_files:
+  - path: /etc/spike-role
+    permissions: '0644'
+    content: |
+      loadgen
+  - path: /usr/local/sbin/spike-ts
+    permissions: '0755'
+    content: |
+      #!/bin/sh
+      echo "$1 $(date +%s.%3N) $(date --iso-8601=seconds)" >> /var/lib/spike-timestamps
+  - path: /usr/local/sbin/install-k6.sh
+    permissions: '0755'
+    content: |
+      #!/bin/sh
+      set -eu
+      ver="${k6_version}"
+      base="https://github.com/grafana/k6/releases/download/$${ver}"
+      tarball="k6-$${ver}-linux-amd64.tar.gz"
+      tmp="$(mktemp -d)"
+      cd "$tmp"
+      curl -sSfL --retry 5 --retry-all-errors --retry-delay 3 -O "$${base}/$${tarball}"
+      curl -sSfL --retry 5 --retry-all-errors --retry-delay 3 -O "$${base}/k6-$${ver}-checksums.txt"
+      sha256sum --check --ignore-missing "k6-$${ver}-checksums.txt"
+      tar -xzf "$${tarball}"
+      install -m 0755 "k6-$${ver}-linux-amd64/k6" /usr/local/bin/k6
+      cd / && rm -rf "$tmp"
+      k6 version
+  - path: /usr/local/sbin/spike-provision.sh
+    permissions: '0755'
+    content: |
+      #!/bin/bash
+      # loadgen 프로비저닝. 실패하면 남은 단계를 *_skipped로 기록하고 실패 코드로 끝낸다
+      # (runcmd가 실패 → cloud-init status: error).
+      set -u
+      ts=/usr/local/sbin/spike-ts
+      skip() { for s in "$@"; do "$ts" "$s"_skipped; done; }
+
+      "$ts" runcmd_start
+
+      # 1) 외부 HTTPS 접속 대기: 5초 간격, 최대 10분 (DNS + 443 확인)
+      deadline=$(( $(date +%s) + 600 ))
+      until curl -fsS -o /dev/null -m 10 https://github.com/; do
+        if [ "$(date +%s)" -ge "$deadline" ]; then
+          "$ts" egress_timeout
+          skip apt_install k6_install
+          exit 1
+        fi
+        sleep 5
+      done
+      "$ts" egress_ready
+
+      # 2) 패키지 설치
+      export DEBIAN_FRONTEND=noninteractive
+      if apt-get -o Acquire::Retries=3 update && \
+         apt-get -o Acquire::Retries=3 install -y curl jq sysstat; then
+        "$ts" apt_install_done
+      else
+        "$ts" apt_install_failed
+        skip k6_install
+        exit 1
+      fi
+
+      # 3) k6 설치
+      if /usr/local/sbin/install-k6.sh; then
+        "$ts" k6_installed
+      else
+        "$ts" k6_install_failed
+        exit 1
+      fi
+
+runcmd:
+  - /usr/local/sbin/spike-provision.sh > /var/log/spike-provision.log 2>&1
