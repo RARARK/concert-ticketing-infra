@@ -1,6 +1,12 @@
 variable "api_url" {
   description = "Solid Cloud(CloudStack) API 주소. 9주차 실습 provider 설정의 값을 사용한다."
   type        = string
+
+  # 형식이 틀리면 provider가 요청 URL(apiKey 포함)을 오류에 출력하므로, API 호출 전에 막는다.
+  validation {
+    condition     = can(regex("^https://[A-Za-z0-9.-]+(:[0-9]+)?/client/api$", var.api_url))
+    error_message = "api_url은 https://<호스트>/client/api 형식이어야 한다 (https://나 /client/api가 중복되지 않게)."
+  }
 }
 
 variable "api_key" {
