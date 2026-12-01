@@ -6,4 +6,4 @@ api_key     = "<API 키>"
 secret_key  = "<시크릿 키>"
 name_prefix = "<학번>"
 zone        = "DKU"
-vpn_cidr    = "10.8.0.0/24"
+vpn_cidr    = "10.0.0.10/32" # VPN SNAT 주소 (클라이언트 대역 10.8.0.0/24가 아님)

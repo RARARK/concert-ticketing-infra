@@ -28,10 +28,11 @@
 
 - **시크릿을 코드·문서·로그에 쓰지 않는다.** API 키, 비밀번호는 변수·환경변수로 받는다. 예시 파일(`*.example`)에는 가짜 값만 쓴다.
 - 사용자가 실제 키·비밀번호·tfvars 값을 대화에 붙여 넣으려 하면 멈추고 알려 준다.
+- provider·API 오류 출력은 apiKey/signature를 가린 뒤에만 표시한다.
 - 버전을 고정한다: 컨테이너 이미지 태그에 `latest` 금지, Python은 `==`, npm은 lock 파일 사용.
 - 컨테이너는 비루트(숫자 UID)로 실행하고 `/healthz`와 버전 표시를 둔다. `/healthz`는 Redis·DB에 의존하지 않는다.
 - Terraform: `variables.tf`·`outputs.tf` 분리, `terraform.tfvars.example`만 제공, 콘솔에서 만든 자원에 의존하지 않는다.
-- 보안 규칙: SSH(22)는 VPN 대역(10.8.0.0/24)에서만 허용, Redis(6379)·PostgreSQL(5432)은 외부에 열지 않는다.
+- 보안 규칙: SSH(22)는 VPN을 거친 출발지(OpenVPN SNAT 주소 `10.0.0.10/32`, 클라이언트 대역 10.8.0.0/24는 방화벽에 보이지 않음)에서만 허용하고, 개인 단위 통제는 SSH 공개키 인증으로 한다. Redis(6379)·PostgreSQL(5432)은 외부에 열지 않는다.
 - DB 쿼리는 파라미터 바인딩으로 작성한다.
 - **모르는 provider 리소스·속성은 지어내지 말고 "확인 필요"로 표시한다.** CloudStack provider 0.5.x 문서에 없는 것은 작게 시험한 뒤 쓴다.
 - 오픈소스를 추가하면 `THIRD_PARTY.md`에 이름·버전·라이선스·출처를 추가한다.

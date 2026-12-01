@@ -46,3 +46,6 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# ===== 장애 시나리오 원본 결과 (요약만 evidence/에 커밋) =====
+scenarios/*/results/

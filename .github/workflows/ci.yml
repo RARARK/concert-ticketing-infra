@@ -23,12 +23,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: "1.9.8"
+          terraform_version: "1.17.1"
       - name: fmt
         run: terraform fmt -check -recursive
       - name: init (backend 없이)
         run: terraform init -backend=false
       - name: validate
+        run: terraform validate
+      - name: spike init (backend 없이)
+        working-directory: terraform/spike
+        run: terraform init -backend=false
+      - name: spike validate
+        working-directory: terraform/spike
         run: terraform validate
 
   checkov:

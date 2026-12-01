@@ -4,12 +4,36 @@
 
 | 이름 | 버전 | 라이선스 | 출처 | 용도 |
 |---|---|---|---|---|
-| Terraform | (확인 후 기재) | BUSL-1.1 | https://github.com/hashicorp/terraform | 인프라 코드 |
+| Terraform | 1.17.1 (WSL·CI 고정) | BUSL-1.1 | https://github.com/hashicorp/terraform | 인프라 코드 |
 | terraform-provider-cloudstack | 0.5.x | Apache-2.0 | https://github.com/cloudstack/terraform-provider-cloudstack | CloudStack 자원 관리 |
 | PostgreSQL | 16.x | PostgreSQL License | https://www.postgresql.org | 예매 데이터 저장 |
 | Redis | 7.0.x | BSD-3-Clause (7.2 이하) | https://github.com/redis/redis | 대기열, 좌석 상태, 선점 |
+| gitleaks | 8.24.3 | MIT | https://github.com/gitleaks/gitleaks | 시크릿 스캔 (CI) |
+| Checkov | 3.4.12 | Apache-2.0 | https://github.com/bridgecrewio/checkov | Terraform 보안 점검 (CI) |
 
-(이후 추가 예정: FastAPI, Uvicorn, Gunicorn, SQLAlchemy, React, Vite, Nginx, HAProxy, keepalived, k6, Prometheus, Grafana, exporters, Checkov, Trivy, gitleaks 등)
+### 1단계 Spike (`terraform/spike/`)
+
+| 이름 | 버전 | 라이선스 | 출처 | 용도 |
+|---|---|---|---|---|
+| Python (Docker 공식 이미지) | 3.12.16-slim-bookworm | PSF-2.0 (이미지 내 OS 패키지는 각자 라이선스) | https://hub.docker.com/_/python | Spike 앱 베이스 이미지 |
+| FastAPI | 0.165.0 | MIT | https://github.com/fastapi/fastapi | Spike 앱 |
+| Uvicorn | 0.55.0 | BSD-3-Clause | https://github.com/encode/uvicorn | ASGI 서버 |
+| Gunicorn | 27.0.1 | MIT | https://github.com/benoitc/gunicorn | 프로세스 관리 |
+| uvicorn-worker | 0.4.0 | BSD-3-Clause | https://github.com/Kludex/uvicorn-worker | Gunicorn용 Uvicorn worker |
+| k6 | v2.4.0 | AGPL-3.0 | https://github.com/grafana/k6 | 부하 생성 (수정·배포 없이 도구로 실행만 함) |
+| Docker Engine (Ubuntu `docker.io` 패키지) | 29.1.3-0ubuntu3~24.04.2 (2026-12-01 설치, Ubuntu 저장소 버전이라 재설치 시 바뀔 수 있음) | Apache-2.0 | https://packages.ubuntu.com/noble/docker.io | VM 컨테이너 런타임 |
+
+FastAPI 의존성(Starlette, Pydantic 등)은 `terraform/spike/app/requirements.txt`에 버전을 고정했다.
+
+### CI에서 사용하는 GitHub Actions
+
+| 이름 | 버전 | 라이선스 | 출처 | 용도 |
+|---|---|---|---|---|
+| actions/checkout | v4 | MIT | https://github.com/actions/checkout | 저장소 체크아웃 |
+| hashicorp/setup-terraform | v3 | MPL-2.0 | https://github.com/hashicorp/setup-terraform | Terraform 설치 |
+| bridgecrewio/checkov-action | v12 | Apache-2.0 | https://github.com/bridgecrewio/checkov-action | Checkov 실행 |
+
+(이후 추가 예정: FastAPI, Uvicorn, Gunicorn, SQLAlchemy, React, Vite, Nginx, HAProxy, keepalived, k6, Prometheus, Grafana, exporters, Trivy 등)
 
 ## 주의
 

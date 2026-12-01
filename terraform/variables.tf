@@ -27,7 +27,7 @@ variable "zone" {
 }
 
 variable "vpn_cidr" {
-  description = "SSH·관리 포트를 허용할 VPN 대역"
+  description = "SSH·관리 포트를 허용할 출발지. VPN 클라이언트(10.8.0.x)는 OpenVPN 서버에서 10.0.0.10으로 SNAT되어 방화벽에는 이 주소로 보인다."
   type        = string
-  default     = "10.8.0.0/24"
+  default     = "10.0.0.10/32"
 }
