@@ -1,4 +1,6 @@
-FROM python:3.12.16-slim-bookworm
+# 기본 이미지: Debian 13(trixie). 2026-12-01 Trivy 0.76.1 비교에서 bookworm은 CRITICAL 2(수정 버전 없음),
+# trixie는 CRITICAL 0 (evidence/stage1/trivy-summary.md). 태그로 고정하고, 스캔 시점 digest는 증빙에 기록한다.
+FROM python:3.12.16-slim-trixie
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

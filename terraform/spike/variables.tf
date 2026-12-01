@@ -136,7 +136,7 @@ variable "ssh_port_base" {
 variable "app_version" {
   description = "Spike 앱 버전 (컨테이너 이미지 태그, GET / 응답에 표시)"
   type        = string
-  default     = "spike-0.1.0"
+  default     = "spike-0.2.0" # 0.2.0: 기본 이미지 trixie로 변경
 }
 
 variable "web_workers" {
