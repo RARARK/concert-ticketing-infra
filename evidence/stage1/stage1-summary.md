@@ -55,6 +55,8 @@ VM 안의 준비 과정은 `/var/lib/spike-timestamps`로 구간별로 측정했
 | **합계** | **99.0** | **91.4** | **50.8** |
 
 - 가장 긴 구간은 apt 설치(약 1분), 그다음 docker build(약 26~28초)
+- apply 후 `terraform plan` 결과 **No changes** (코드와 배포 일치)
+- 할당량: 배포 중 VM 사용량 3 = web 2 + loadgen 1 → **가상 라우터는 VM 할당량에 포함되지 않음**. 공용 IP는 Spike에서 3개 사용 (Source NAT 1 + SSH용 1 + LB용 1)
 - 시간 단축 후보: 미리 빌드한 이미지 사용, 필요한 패키지를 넣은 템플릿 사용
 
 ## 발견한 문제와 조치
