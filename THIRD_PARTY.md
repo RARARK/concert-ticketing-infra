@@ -38,6 +38,14 @@ FastAPI 의존성(Starlette, Pydantic 등)은 `terraform/spike/app/requirements.
 | actions/setup-python | v7 | MIT | https://github.com/actions/setup-python | 앱 테스트용 Python 3.12 설치 |
 | Checkov 컨테이너 이미지 | ghcr.io/bridgecrewio/checkov:3.4.12 | Apache-2.0 | https://github.com/bridgecrewio/checkov | 사용자 정의 정책 자체 시험 |
 
+### 로컬 보안 점검 도구 (CI 밖, 직접 실행)
+
+| 이름 | 버전 | 라이선스 | 출처 | 용도 |
+|---|---|---|---|---|
+| Trivy (컨테이너 이미지) | aquasec/trivy:0.76.1 | Apache-2.0 | https://github.com/aquasecurity/trivy | 컨테이너 이미지 취약점 스캔 (`tools/trivy-scan.sh`) |
+| Checkov (컨테이너 이미지) | bridgecrew/checkov:3.4.12 | Apache-2.0 | https://hub.docker.com/r/bridgecrew/checkov | 로컬 정책 시험 (ghcr 이미지 pull이 로컬에서 거부되어 Docker Hub 이미지 사용, 같은 버전) |
+| gitleaks (Windows 바이너리) | 8.24.3 | MIT | https://github.com/gitleaks/gitleaks | push 전 로컬 시크릿 스캔 |
+
 (이후 추가 예정: FastAPI, Uvicorn, Gunicorn, SQLAlchemy, React, Vite, Nginx, HAProxy, keepalived, k6, Prometheus, Grafana, exporters, Trivy 등)
 
 ## 주의
