@@ -1,0 +1,55 @@
+name: ci
+
+# push·PR마다 코드 점검만 자동 실행한다.
+# GitHub 기본 러너는 학교 VPN 밖이라 Solid Cloud API에 접근할 수 없으므로
+# terraform plan·apply는 VPN에 연결한 PC에서 사람이 직접 실행한다.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    name: terraform fmt · validate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+      - name: fmt
+        run: terraform fmt -check -recursive
+      - name: init (backend 없이)
+        run: terraform init -backend=false
+      - name: validate
+        run: terraform validate
+
+  checkov:
+    name: checkov (기본 + 사용자 정의 정책)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: terraform
+          framework: terraform
+          external_checks_dirs: terraform/policies
+          output_format: cli
+
+  gitleaks:
+    name: gitleaks (시크릿 스캔)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

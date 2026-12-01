@@ -1,0 +1,33 @@
+variable "api_url" {
+  description = "Solid Cloud(CloudStack) API 주소. 9주차 실습 provider 설정의 값을 사용한다."
+  type        = string
+}
+
+variable "api_key" {
+  description = "CloudStack API 키 (terraform.tfvars에만 기재, 커밋 금지)"
+  type        = string
+  sensitive   = true
+}
+
+variable "secret_key" {
+  description = "CloudStack 시크릿 키 (terraform.tfvars에만 기재, 커밋 금지)"
+  type        = string
+  sensitive   = true
+}
+
+variable "name_prefix" {
+  description = "자원 이름 접두사 (예: 학번)"
+  type        = string
+}
+
+variable "zone" {
+  description = "CloudStack Zone 이름"
+  type        = string
+  default     = "DKU"
+}
+
+variable "vpn_cidr" {
+  description = "SSH·관리 포트를 허용할 VPN 대역"
+  type        = string
+  default     = "10.8.0.0/24"
+}

@@ -1,0 +1,38 @@
+# 로컬 개발용 (내 PC에서만 사용). 운영 구성은 terraform/에서 만든다.
+# 실행: cp .env.example .env && docker compose -f compose.dev.yaml up -d
+
+services:
+  postgres:
+    image: postgres:16.6
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7.0.15
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # app, frontend 서비스는 3단계(앱 MVP)에서 추가한다.
+
+volumes:
+  pg-data:
+  redis-data:

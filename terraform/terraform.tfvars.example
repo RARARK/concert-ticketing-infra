@@ -1,0 +1,9 @@
+# 이 파일을 terraform.tfvars로 복사한 뒤 실제 값을 넣는다.
+# terraform.tfvars는 .gitignore에 등록되어 있다. 절대 커밋하지 않는다.
+
+api_url     = "https://<Solid Cloud API 주소>/client/api"
+api_key     = "<API 키>"
+secret_key  = "<시크릿 키>"
+name_prefix = "<학번>"
+zone        = "DKU"
+vpn_cidr    = "10.8.0.0/24"
