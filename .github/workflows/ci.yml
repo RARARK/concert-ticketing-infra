@@ -59,8 +59,10 @@ jobs:
         run: |
           base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
           tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          curl -sSfLO "${base}/${tarball}"
-          curl -sSfLO "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          # 릴리스 자산 CDN이 일시적으로 비표준 오류(예: 618)를 줄 때가 있어 재시도한다.
+          dl() { curl -sSfL --retry 5 --retry-all-errors --retry-delay 3 -O "$1"; }
+          dl "${base}/${tarball}"
+          dl "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
           sha256sum --check --ignore-missing "gitleaks_${GITLEAKS_VERSION}_checksums.txt"
           tar -xzf "${tarball}" gitleaks
           sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
