@@ -49,3 +49,6 @@ Thumbs.db
 
 # ===== 장애 시나리오 원본 결과 (요약만 evidence/에 커밋) =====
 scenarios/*/results/
+
+# ===== 보안 스캔 원본 결과 (요약만 evidence/에 커밋) =====
+security/results/
