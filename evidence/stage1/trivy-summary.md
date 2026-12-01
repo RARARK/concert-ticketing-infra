@@ -19,4 +19,12 @@ bookworm의 CRITICAL 2건 (둘 다 OS 패키지, 수정 버전 없음):
 | CVE-2023-45853 | zlib1g | 1:1.2.13.dfsg-1 | 없음 |
 
 - Python 패키지 쪽은 두 이미지 모두 MEDIUM 5, LOW 1이며 전부 기본 이미지에 들어 있는 `pip 25.0.1`이다. 앱 의존성(FastAPI, Uvicorn 등)에서는 0건
-- 판단: 기본 이미지를 `python:3.12.16-slim-trixie`로 바꾸면 CRITICAL 0 기준을 충족한다. 적용 시점은 결정 대기 (C 이후 E 재구축과 함께 적용 제안)
+- 판단: 기본 이미지를 `python:3.12.16-slim-trixie`로 바꾸면 CRITICAL 0 기준을 충족한다
+
+## 적용 (2026-12-02)
+
+- `terraform/spike/app/Dockerfile`: `FROM python:3.12.16-slim-trixie` (태그 고정), 앱 버전 `spike-0.2.0`
+- 스캔 시점 기본 이미지 digest: `python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016` (Docker Hub 태그 digest와 로컬 pull 결과 일치, Hub 갱신 시각 2026-11-28)
+- 실제 Dockerfile로 빌드한 `spike-web:spike-0.2.0` 재스캔: Debian 13.8, **CRITICAL 0**, HIGH 54, MEDIUM 85, LOW 85, UNKNOWN 11
+- 로컬 실행 확인: 컨테이너 healthy, UID 10001, `/healthz`·`/`·`/seats`(1,000석) 정상
+- VM 반영: 다음 재구축(E apply) 때 적용된다
