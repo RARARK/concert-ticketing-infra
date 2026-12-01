@@ -23,7 +23,10 @@
 | k6 | v2.4.0 | AGPL-3.0 | https://github.com/grafana/k6 | 부하 생성 (수정·배포 없이 도구로 실행만 함) |
 | Docker Engine (Ubuntu `docker.io` 패키지) | 29.1.3-0ubuntu3~24.04.2 (2026-12-01 설치, Ubuntu 저장소 버전이라 재설치 시 바뀔 수 있음) | Apache-2.0 | https://packages.ubuntu.com/noble/docker.io | VM 컨테이너 런타임 |
 
-FastAPI 의존성(Starlette, Pydantic 등)은 `terraform/spike/app/requirements.txt`에 버전을 고정했다.
+| pytest | 9.2.0 | MIT | https://github.com/pytest-dev/pytest | Spike 앱 단위 테스트 |
+| httpx2 | 2.17.0 | BSD-3-Clause | https://pypi.org/project/httpx2/ | FastAPI TestClient용 HTTP 클라이언트 |
+
+FastAPI 의존성(Starlette, Pydantic 등)은 `terraform/spike/app/requirements.txt`에, 테스트 의존성은 `requirements-test.txt`에 버전을 고정했다.
 
 ### CI에서 사용하는 GitHub Actions
 
@@ -32,6 +35,8 @@ FastAPI 의존성(Starlette, Pydantic 등)은 `terraform/spike/app/requirements.
 | actions/checkout | v4 | MIT | https://github.com/actions/checkout | 저장소 체크아웃 |
 | hashicorp/setup-terraform | v3 | MPL-2.0 | https://github.com/hashicorp/setup-terraform | Terraform 설치 |
 | bridgecrewio/checkov-action | v12 | Apache-2.0 | https://github.com/bridgecrewio/checkov-action | Checkov 실행 |
+| actions/setup-python | v7 | MIT | https://github.com/actions/setup-python | 앱 테스트용 Python 3.12 설치 |
+| Checkov 컨테이너 이미지 | ghcr.io/bridgecrewio/checkov:3.4.12 | Apache-2.0 | https://github.com/bridgecrewio/checkov | 사용자 정의 정책 자체 시험 |
 
 (이후 추가 예정: FastAPI, Uvicorn, Gunicorn, SQLAlchemy, React, Vite, Nginx, HAProxy, keepalived, k6, Prometheus, Grafana, exporters, Trivy 등)
 

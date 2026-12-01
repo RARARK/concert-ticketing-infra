@@ -49,6 +49,34 @@ jobs:
           external_checks_dirs: terraform/policies
           output_format: cli
 
+  checkov-policies:
+    name: checkov 사용자 정의 정책 자체 시험
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # 위반 예제(tests/policies/fixtures)에 정책을 돌려 FAILED/PASSED가 기대대로 나오는지 확인한다.
+      # 이미지 버전은 checkov-action@v12가 쓰는 것과 같게 고정한다.
+      - name: 정책 실행
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/bridgecrewio/checkov:3.4.12 \
+            -d tests/policies/fixtures --external-checks-dir terraform/policies \
+            --check CKV_DKU_1,CKV_DKU_2,CKV_DKU_3 -o json --soft-fail > checkov-selftest.json
+      - name: 기대값 비교
+        run: python3 tests/policies/check_custom_policies.py checkov-selftest.json
+
+  app-test:
+    name: spike 앱 단위 테스트
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: 의존성 설치 (버전 고정)
+        run: pip install -r terraform/spike/app/requirements-test.txt
+      - name: pytest
+        run: pytest tests/spike -q
+
   gitleaks:
     name: gitleaks (시크릿 스캔)
     runs-on: ubuntu-latest
