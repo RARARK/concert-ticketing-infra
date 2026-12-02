@@ -2,7 +2,8 @@
 
 이 저장소에서 AI(Claude Code 등)가 작업할 때 항상 따르는 규칙이다. 상세 설계는 아래 문서를 기준으로 한다.
 
-- 설계·결정 사항: `docs/private/기획서.md`, `docs/private/기말과제-기획-결정사항.md`
+- 설계·결정 사항: `docs/private/기획서.md`
+- 2단계(본구축) 지시서: `docs/private/stage2-build-brief.md`
 - 과제 요구사항·채점 기준: `docs/private/과제안내_요약.md`
 - 수업 내용 활용 기준: `docs/private/수업자료_과제활용_정리.md`
 
@@ -17,7 +18,7 @@
 
 - 인프라: Solid Cloud(Apache CloudStack), Terraform `cloudstack/cloudstack ~> 0.5.0`, Isolated Network.
 - 구성: web × 2(+web-3 확장 실험), Redis 마스터/복제본 + Sentinel 3개, PostgreSQL 16 프라이머리/복제본, monitoring(Prometheus·Grafana), loadgen(k6).
-- LB: 가상 라우터 LB 우선. 동작하지 않으면 HAProxy + keepalived VIP.
+- LB: 2단 구성. 가상 라우터 LB(외부 진입, 연결 수준 장애 제외) → 각 web의 HAProxy(`/healthz` HTTP 체크로 앱 멈춤 제외) → 양쪽 앱. keepalived VIP는 쓰지 않는다 (1단계 실측으로 결정, 2026-12-02).
 - 스택: 백엔드 Python + FastAPI(gunicorn + uvicorn worker), 프론트 React + TypeScript + Vite(SPA, nginx-unprivileged로 서빙).
 - 워크로드: 앱·프론트는 컨테이너, PostgreSQL·Redis는 VM에 cloud-init으로 직접 설치.
 - 좌석 선점: Redis `SET NX EX`(원자적), 예매 확정: PostgreSQL 유니크 제약.
