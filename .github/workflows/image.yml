@@ -1,0 +1,117 @@
+name: image
+
+# 앱 이미지: 빌드 → Trivy(CRITICAL 있으면 실패) → GHCR push. Trivy를 통과한 이미지만 push한다.
+# - 자리표시자(2A): 수동 실행, context=terraform/spike/app, version=spike-0.2.0
+# - 앱 MVP: app/ 변경 시 자동 실행. 버전은 app/VERSION 파일 한 줄 (없으면 실패)
+# VM은 로그인 없이 pull한다 (GHCR 패키지 public). VM에는 토큰을 두지 않는다.
+
+on:
+  workflow_dispatch:
+    inputs:
+      context:
+        description: "빌드 디렉터리 (Dockerfile 위치)"
+        required: true
+        default: terraform/spike/app
+      version:
+        description: "앱 버전 (태그 앞부분, 예: spike-0.2.0)"
+        required: true
+        default: spike-0.2.0
+  push:
+    branches: [main]
+    paths: ["app/**"]
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  TRIVY_IMAGE: aquasec/trivy:0.76.1
+
+jobs:
+  build-scan-push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 입력 정리 (이미지 이름은 소문자)
+        id: meta
+        env:
+          IN_CONTEXT: ${{ inputs.context }}
+          IN_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            context="$IN_CONTEXT"; version="$IN_VERSION"
+          else
+            context="app"
+            [ -f app/VERSION ] || { echo "app/VERSION 파일이 없다 (앱 버전 한 줄)"; exit 1; }
+            version="$(tr -d '[:space:]' < app/VERSION)"
+          fi
+          # 입력 검증: 경로·버전에 허용 문자만 (스크립트 주입 방지)
+          [[ "$context" =~ ^[A-Za-z0-9._/-]+$ && "$context" != *..* ]] || { echo "context 형식 오류"; exit 1; }
+          [[ "$version" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "version 형식 오류"; exit 1; }
+          [ -f "$context/Dockerfile" ] || { echo "$context/Dockerfile 없음"; exit 1; }
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          image="ghcr.io/${owner}/concert-ticketing-app"
+          tag="${version}-${GITHUB_SHA::7}"
+          {
+            echo "context=$context"
+            echo "version=$version"
+            echo "image=$image"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
+          echo "이미지: $image:$tag"
+
+      - name: 빌드 (OCI 라벨은 여기서 붙인다, Dockerfile은 고치지 않음)
+        run: |
+          docker build \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --label "org.opencontainers.image.version=${{ steps.meta.outputs.version }}" \
+            -t "${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}" \
+            "${{ steps.meta.outputs.context }}"
+
+      - name: Trivy 스캔 (CRITICAL 있으면 실패, docker.sock 미마운트 · tar 스캔)
+        run: |
+          set -uo pipefail
+          mkdir -p scan
+          docker save "${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}" -o scan/image.tar
+          # 취약점 DB 다운로드가 일시적으로 실패할 수 있어 3회까지 재시도한다 (exit 1 = 취약점 발견은 재시도하지 않음)
+          for i in 1 2 3; do
+            docker run --rm -v "$PWD/scan:/work" -e TRIVY_CACHE_DIR=/work/cache "$TRIVY_IMAGE" \
+              image --input /work/image.tar --scanners vuln --severity CRITICAL \
+              --exit-code 1 --format table --quiet
+            rc=$?
+            [ "$rc" -eq 0 ] && break
+            [ "$rc" -eq 1 ] && { echo "CRITICAL 취약점 발견: push하지 않는다"; exit 1; }
+            echo "Trivy 실행 오류(rc=$rc), 재시도 $i/3"; sleep 10
+          done
+          [ "$rc" -eq 0 ] || exit "$rc"
+          # 증빙용 전체 심각도 요약 (실패 조건 아님)
+          docker run --rm -v "$PWD/scan:/work" -e TRIVY_CACHE_DIR=/work/cache "$TRIVY_IMAGE" \
+            image --input /work/image.tar --scanners vuln --format json --output /work/trivy.json --quiet --skip-db-update
+          python3 - <<'EOF'
+          import collections, json
+          r = json.load(open("scan/trivy.json"))
+          sev = collections.Counter(v["Severity"] for res in r.get("Results", []) for v in (res.get("Vulnerabilities") or []))
+          print("severity:", {k: sev.get(k, 0) for k in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN")})
+          EOF
+
+      - name: GHCR push (GITHUB_TOKEN, packages:write)
+        id: push
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+          ref="${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}"
+          docker push "$ref"
+          digest="$(docker image inspect "$ref" --format '{{index .RepoDigests 0}}')"
+          docker logout ghcr.io
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          {
+            echo "### 이미지"
+            echo "- 태그: \`$ref\`"
+            echo "- digest: \`$digest\`"
+            echo "- Trivy: CRITICAL 0 (aquasec/trivy:0.76.1)"
+          } >> "$GITHUB_STEP_SUMMARY"
