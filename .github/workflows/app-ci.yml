@@ -1,0 +1,48 @@
+name: app-ci
+
+# 앱·프론트 코드 검사 (앱 지시서 6절, D8: 인프라 세션의 ci.yml과 파일을 나눔).
+# - 앱: pytest 단위 테스트 (Redis·DB 없이 도는 것만). 통합·경합 테스트는 로컬 Compose에서 실행하고 결과를 기록한다
+# - 프론트: npm ci(lock 고정) → 타입 검사 + 빌드, 실행 의존성 npm audit
+# 이미지 빌드·Trivy·push는 image.yml(앱), frontend-image.yml(프론트)
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "tests/app/**", "frontend/**", ".github/workflows/app-ci.yml"]
+  pull_request:
+    paths: ["app/**", "tests/app/**", "frontend/**", ".github/workflows/app-ci.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  app-unit:
+    name: 앱 단위 테스트 (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: 의존성 설치 (버전 고정)
+        run: pip install -r app/requirements-test.txt && pip check
+      - name: pytest
+        run: python -m pytest -p no:cacheprovider -q tests/app
+
+  frontend-build:
+    name: 프론트 타입 검사·빌드
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26.14.0"
+      - name: npm ci (package-lock.json 고정)
+        run: npm ci --no-audit --no-fund
+      - name: 타입 검사 + 빌드
+        run: npm run build
+      - name: 실행 의존성 취약점 (npm audit, high 이상 실패)
+        run: npm audit --omit=dev --audit-level=high

@@ -1,0 +1,108 @@
+name: frontend-image
+
+# 프론트 이미지: 빌드(node → nginx-unprivileged 멀티스테이지) → Trivy(CRITICAL 있으면 실패) → GHCR push.
+# 앱 이미지 워크플로(image.yml)와 같은 방식이고, 인프라 세션과 같은 파일을 동시에 고치지 않도록 파일을 나눴다 (앱 지시서 D8).
+# - frontend/ 변경 시 자동 실행 (main), 버전은 frontend/VERSION 한 줄. 수동 실행도 가능
+# - 태그: <버전>-<짧은 커밋 해시>, latest 금지. VM은 로그인 없이 pull한다 (GHCR 패키지 public)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["frontend/**", ".github/workflows/frontend-image.yml"]
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  TRIVY_IMAGE: aquasec/trivy:0.76.1
+
+jobs:
+  build-scan-push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 태그 정하기 (이미지 이름은 소문자)
+        id: meta
+        run: |
+          set -euo pipefail
+          [ -f frontend/VERSION ] || { echo "frontend/VERSION 파일이 없다 (버전 한 줄)"; exit 1; }
+          version="$(tr -d '[:space:]' < frontend/VERSION)"
+          [[ "$version" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "version 형식 오류"; exit 1; }
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          image="ghcr.io/${owner}/concert-ticketing-frontend"
+          tag="${version}-${GITHUB_SHA::7}"
+          {
+            echo "version=$version"
+            echo "image=$image"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
+          echo "이미지: $image:$tag"
+
+      - name: 빌드 (OCI 라벨은 여기서 붙인다)
+        run: |
+          docker build \
+            --build-arg "FRONTEND_VERSION=${{ steps.meta.outputs.tag }}" \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --label "org.opencontainers.image.version=${{ steps.meta.outputs.version }}" \
+            -t "${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}" \
+            frontend
+
+      - name: Trivy 스캔 (CRITICAL 있으면 실패, docker.sock 미마운트 · tar 스캔)
+        run: |
+          set -uo pipefail
+          mkdir -p scan
+          docker save "${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}" -o scan/image.tar
+          # 취약점 DB 다운로드가 일시적으로 실패할 수 있어 3회까지 재시도한다 (exit 1 = 취약점 발견은 재시도하지 않음)
+          for i in 1 2 3; do
+            docker run --rm -v "$PWD/scan:/work" -e TRIVY_CACHE_DIR=/work/cache "$TRIVY_IMAGE" \
+              image --input /work/image.tar --scanners vuln --severity CRITICAL \
+              --exit-code 1 --format table --quiet
+            rc=$?
+            [ "$rc" -eq 0 ] && break
+            [ "$rc" -eq 1 ] && { echo "CRITICAL 취약점 발견: push하지 않는다"; exit 1; }
+            echo "Trivy 실행 오류(rc=$rc), 재시도 $i/3"; sleep 10
+          done
+          [ "$rc" -eq 0 ] || exit "$rc"
+          docker run --rm -v "$PWD/scan:/work" -e TRIVY_CACHE_DIR=/work/cache "$TRIVY_IMAGE" \
+            image --input /work/image.tar --scanners vuln --format json --output /work/trivy.json --quiet --skip-db-update
+          python3 - <<'EOF'
+          import collections, json
+          r = json.load(open("scan/trivy.json"))
+          sev = collections.Counter(v["Severity"] for res in r.get("Results", []) for v in (res.get("Vulnerabilities") or []))
+          print("severity:", {k: sev.get(k, 0) for k in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN")})
+          EOF
+
+      - name: "실행 확인 (운영과 같은 조건 - read-only, /tmp만 tmpfs, 8081, GET / 200)"
+        run: |
+          set -euo pipefail
+          ref="${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}"
+          docker run -d --name fe --read-only --tmpfs /tmp -p 127.0.0.1:8081:8081 "$ref"
+          for _ in $(seq 1 20); do
+            curl -fsS -o /dev/null http://127.0.0.1:8081/ && break
+            sleep 1
+          done
+          curl -fsS -o /dev/null -w "GET / %{http_code}\n" http://127.0.0.1:8081/
+          curl -fsS -o /dev/null -w "GET /concerts/1 %{http_code} (SPA)\n" http://127.0.0.1:8081/concerts/1
+          [ "$(docker exec fe id -u)" = "101" ] || { echo "UID가 101이 아니다"; exit 1; }
+          docker rm -f fe
+
+      - name: GHCR push (GITHUB_TOKEN, packages:write)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+          ref="${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}"
+          docker push "$ref"
+          digest="$(docker image inspect "$ref" --format '{{index .RepoDigests 0}}')"
+          docker logout ghcr.io
+          {
+            echo "### 프론트 이미지"
+            echo "- 태그: \`$ref\`"
+            echo "- digest: \`$digest\`"
+            echo "- Trivy: CRITICAL 0 (aquasec/trivy:0.76.1)"
+          } >> "$GITHUB_STEP_SUMMARY"
