@@ -1,0 +1,92 @@
+:root {
+  --bg: #f6f7f9;
+  --fg: #1d2330;
+  --muted: #667085;
+  --line: #d9dde5;
+  --accent: #2557d6;
+  --seat-a: #ffffff;
+  --seat-a-line: #8aa0c8;
+  --seat-h: #f2b544;
+  --seat-s: #5b6170;
+  --seat-mine: #2557d6;
+  font-family: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1 { font-size: 1.4rem; margin: 0 0 1rem; }
+h2 { font-size: 1.15rem; margin: 0 0 0.5rem; }
+h3 { font-size: 0.9rem; margin: 0 0 0.4rem; color: var(--muted); }
+
+.app { min-height: 100vh; display: flex; flex-direction: column; }
+.topbar {
+  display: flex; align-items: center; gap: 2rem;
+  padding: 0.75rem 1.5rem; background: #fff; border-bottom: 1px solid var(--line);
+}
+.topbar a { color: var(--fg); text-decoration: none; }
+.topbar .brand { font-weight: 700; }
+.topbar nav { display: flex; gap: 1rem; }
+.topbar nav a.active { color: var(--accent); font-weight: 600; }
+main { flex: 1; padding: 1.5rem; max-width: 1100px; width: 100%; margin: 0 auto; }
+
+.version {
+  display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center;
+  padding: 0.5rem; font-size: 0.75rem; color: var(--muted); border-top: 1px solid var(--line);
+}
+
+.card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; }
+.concerts { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; }
+.concerts dl { display: grid; grid-template-columns: 4rem 1fr; gap: 0.25rem 0.5rem; margin: 0 0 1rem; }
+.concerts dt { color: var(--muted); }
+.concerts dd { margin: 0; }
+
+.button {
+  display: inline-block; border: 0; border-radius: 6px; padding: 0.55rem 1rem;
+  background: var(--accent); color: #fff; font-size: 0.95rem; cursor: pointer; text-decoration: none;
+}
+.button.secondary { background: #e7eaf0; color: var(--fg); }
+.actions { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin-top: 1rem; }
+.actions .notice { flex-basis: 100%; }
+
+.notice { padding: 0.6rem 0.9rem; border-radius: 6px; background: #eef2f8; margin: 0.5rem 0; }
+.notice.warn { background: #fff4dc; }
+.notice.error { background: #fde8e8; }
+.notice.ok { background: #e4f6e9; }
+.hint { color: var(--muted); font-size: 0.85rem; }
+
+.legend { display: flex; gap: 1.25rem; flex-wrap: wrap; align-items: center; font-size: 0.85rem; margin-bottom: 0.5rem; }
+.legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.legend .poll { color: var(--muted); margin-left: auto; }
+.stage {
+  text-align: center; background: #dfe3ea; border-radius: 4px; padding: 0.35rem;
+  letter-spacing: 0.4em; font-size: 0.8rem; color: var(--muted); margin: 0.75rem 0 1rem;
+}
+.zones { display: grid; grid-template-columns: repeat(2, max-content); gap: 1.25rem 2rem; justify-content: center; }
+.zone { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 0.6rem; }
+.seat-row { display: flex; gap: 2px; align-items: center; margin-bottom: 2px; }
+.row-no { width: 1.2rem; font-size: 0.65rem; color: var(--muted); text-align: right; margin-right: 3px; }
+
+.seat {
+  display: inline-block; width: 14px; height: 14px; padding: 0; border-radius: 3px;
+  border: 1px solid var(--seat-a-line); background: var(--seat-a);
+}
+button.seat { cursor: pointer; }
+button.seat:disabled { cursor: not-allowed; }
+.seat.s-A:hover:not(:disabled) { background: #dbe6ff; }
+.seat.s-H { background: var(--seat-h); border-color: var(--seat-h); }
+.seat.s-S { background: var(--seat-s); border-color: var(--seat-s); }
+.seat.mine { background: var(--seat-mine); border-color: var(--seat-mine); }
+
+.checkout .card p { margin: 0.25rem 0; }
+.countdown { font-size: 1.3rem; font-weight: 700; margin-top: 0.75rem !important; }
+.countdown.urgent { color: #c0392b; }
+
+.bookings { width: 100%; border-collapse: collapse; background: #fff; }
+.bookings th, .bookings td { border-bottom: 1px solid var(--line); padding: 0.5rem 0.6rem; text-align: left; font-size: 0.9rem; }
+.bookings th { color: var(--muted); font-weight: 600; }
+
+@media (max-width: 960px) {
+  .zones { grid-template-columns: max-content; }
+}
