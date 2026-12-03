@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import re
 from dataclasses import dataclass, field
 from typing import Mapping
 
@@ -84,6 +85,23 @@ def parse_trusted_proxies(raw: str) -> tuple[ipaddress.IPv4Network | ipaddress.I
     return tuple(nets)
 
 
+_SENTINEL_MASTER = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+
+def parse_sentinels(raw: str) -> tuple[tuple[str, int], ...]:
+    """REDIS_SENTINELS: 쉼표로 구분한 host:port (예: 192.168.0.21:26379,192.168.0.22:26379). 비면 () = Sentinel 안 씀."""
+    out = []
+    for part in raw.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        host, sep, port = part.rpartition(":")
+        if not sep or not host or not port.isdigit() or not 1 <= int(port) <= 65535:
+            raise ConfigError(f"REDIS_SENTINELS 항목 형식 오류(host:port): {part}")
+        out.append((host.strip("[]"), int(port)))
+    return tuple(out)
+
+
 @dataclass(frozen=True)
 class Settings:
     app_version: str
@@ -103,6 +121,10 @@ class Settings:
     queue_rate_per_sec: int = 10
     queue_session_seconds: int = 600
     queue_poll_seconds: int = 5
+    # Sentinel (5단계 결정 5, 기본 끔). 비어 있으면 REDIS_URL로 직접 연결. 비밀번호·DB 번호는 REDIS_URL에서 읽는다
+    redis_sentinels: tuple = field(default=())
+    redis_sentinel_master: str = "mymaster"
+    redis_sentinel_password: str = field(default="", repr=False)
 
     def summary(self) -> str:
         """시작 로그 한 줄. 연결 문자열은 넣지 않는다 (지시서 3-1)."""
@@ -111,6 +133,7 @@ class Settings:
             f"queue_enabled={self.queue_enabled} queue_capacity={self.queue_capacity} "
             f"queue_rate_per_sec={self.queue_rate_per_sec} queue_session_seconds={self.queue_session_seconds} "
             f"queue_poll_seconds={self.queue_poll_seconds} hold_ttl_seconds={self.hold_ttl_seconds} "
+            f"redis_sentinels={len(self.redis_sentinels)} redis_sentinel_master={self.redis_sentinel_master} "
             f"payment_delay_ms={self.payment_delay_ms} payment_fail_rate={self.payment_fail_rate} "
             f"db_pool_size={self.db_pool_size} trusted_proxies={','.join(str(n) for n in self.trusted_proxies)} "
             f"request_log={self.request_log} connect_timeout={CONNECT_TIMEOUT_SECONDS} "
@@ -134,6 +157,10 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     if lock_mode not in LOCK_MODES:
         raise ConfigError("LOCK_MODE는 none 또는 redis여야 한다")
 
+    master = env.get("REDIS_SENTINEL_MASTER", "").strip() or "mymaster"
+    if not _SENTINEL_MASTER.match(master):
+        raise ConfigError("REDIS_SENTINEL_MASTER는 영문·숫자·._- 1~64자여야 한다")
+
     return Settings(
         app_version=env.get("APP_VERSION", "dev").strip() or "dev",
         database_url=normalize_database_url(db_raw),
@@ -151,4 +178,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         queue_rate_per_sec=_int(env, "QUEUE_RATE_PER_SEC", 10, 1),
         queue_session_seconds=_int(env, "QUEUE_SESSION_SECONDS", 600, 1),
         queue_poll_seconds=_int(env, "QUEUE_POLL_SECONDS", 5, 1),
+        redis_sentinels=parse_sentinels(env.get("REDIS_SENTINELS", "")),
+        redis_sentinel_master=master,
+        redis_sentinel_password=env.get("REDIS_SENTINEL_PASSWORD", ""),
     )

@@ -18,26 +18,18 @@ import time
 import uuid
 from typing import Any
 
-import redis.asyncio as aioredis
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
-from redis.asyncio.retry import Retry
-from redis.backoff import NoBackoff
 from redis.exceptions import RedisError
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from . import db, metrics
 from .clientip import resolve_client_ip
-from .config import (
-    COMMAND_TIMEOUT_SECONDS,
-    CONNECT_TIMEOUT_SECONDS,
-    PAYMENT_DEADLINE_SECONDS,
-    Settings,
-    load_settings,
-)
+from .config import PAYMENT_DEADLINE_SECONDS, Settings, load_settings
 from .holds import Hold, HoldStore
 from .queue import QueueStatus, QueueStore
+from .redisconn import create_redis
 from .seatcache import SeatStatusCache
 from .seats import ZONES, build_status, etag_matches, hold_key, status_etag
 
@@ -159,15 +151,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         log.info("config %s node=%s", s.summary(), NODE)
 
         state["engine"] = db.create_engine(s)
-        # D11: 연결·명령 1초, 재시도 없음 (redis-py 기본은 재시도 + 5초). 끊겨도 다음 명령에서 다시 연결한다
-        state["redis"] = aioredis.Redis.from_url(
-            s.redis_url,
-            socket_connect_timeout=CONNECT_TIMEOUT_SECONDS,
-            socket_timeout=COMMAND_TIMEOUT_SECONDS,
-            retry=Retry(NoBackoff(), 0),
-            max_connections=64,
-            decode_responses=True,
-        )
+        # D11 시간 제한·재시도 없음. REDIS_SENTINELS가 있으면 Sentinel로 마스터를 찾는다 (redisconn.py)
+        state["redis_handle"] = create_redis(s)
+        state["redis"] = state["redis_handle"].client
         state["holds"] = HoldStore(state["redis"], s.lock_mode, s.hold_ttl_seconds)
         state["queue"] = QueueStore(state["redis"], s.queue_capacity, s.queue_rate_per_sec, s.queue_session_seconds)
         state["seat_cache"] = SeatStatusCache(
@@ -184,7 +170,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             init_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await init_task
-            await state["redis"].aclose()
+            await state["redis_handle"].aclose()
             await state["engine"].dispose()
 
     app = FastAPI(title="concert-ticketing", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
