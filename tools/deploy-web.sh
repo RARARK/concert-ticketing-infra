@@ -8,7 +8,8 @@
 #       이미 바꾼 web을 모두 이전 이미지로 되돌린다. 전부 성공하면 terraform/app-image.auto.tfvars를 새 태그로 바꾼다
 #       (커밋은 사람이 한다). --probe를 주면 배포 동안 loadgen에서 LB로 probe를 돌려 실패 수를 센다.
 #   tools/deploy-web.sh flags KEY=VAL [KEY=VAL …] [--probe <이름>]
-#       LOCK_MODE(none|redis) · CACHE_ENABLED(true|false) · QUEUE_ENABLED(true|false) · WEB_WORKERS(1~8)를
+#       LOCK_MODE(none|redis) · CACHE_ENABLED(true|false) · QUEUE_ENABLED(true|false) · WEB_WORKERS(1~8)
+#       · 시험용 PAYMENT_FAIL_RATE(0~1) · PAYMENT_DELAY_MS(0~9999) · HOLD_TTL_SECONDS(1~999)를
 #       한 대씩 app.env에 쓰고 같은 이미지로 앱을 다시 만든다. Terraform 변수는 새로 만드는 web에만 적용되므로
 #       실행 중인 web은 이것으로 바꾼다. 변경 기록: tools/results/flags.log
 #   tools/deploy-web.sh check
@@ -125,7 +126,11 @@ cmd_flags() {
       LOCK_MODE=none | LOCK_MODE=redis) ;;
       CACHE_ENABLED=true | CACHE_ENABLED=false | QUEUE_ENABLED=true | QUEUE_ENABLED=false) ;;
       WEB_WORKERS=[1-8]) ;;
-      *) die "허용하지 않는 값: $kv (LOCK_MODE none|redis, CACHE_ENABLED·QUEUE_ENABLED true|false, WEB_WORKERS 1~8)" ;;
+      # 시험용 (2026-12-03 추가: 402 화면 캡처, 4단계 테스트 타이머). 측정 뒤 기본값(0 / 300 / 300)으로 되돌린다
+      PAYMENT_FAIL_RATE=*) [[ "${kv#*=}" =~ ^(0(\.[0-9]{1,3})?|1(\.0{1,3})?)$ ]] || die "PAYMENT_FAIL_RATE는 0~1: $kv" ;;
+      PAYMENT_DELAY_MS=*) [[ "${kv#*=}" =~ ^[0-9]{1,4}$ ]] || die "PAYMENT_DELAY_MS는 0~9999: $kv" ;;
+      HOLD_TTL_SECONDS=*) [[ "${kv#*=}" =~ ^[1-9][0-9]{0,2}$ ]] || die "HOLD_TTL_SECONDS는 1~999: $kv" ;;
+      *) die "허용하지 않는 값: $kv (LOCK_MODE none|redis, CACHE_ENABLED·QUEUE_ENABLED true|false, WEB_WORKERS 1~8, PAYMENT_FAIL_RATE 0~1, PAYMENT_DELAY_MS 0~9999, HOLD_TTL_SECONDS 1~999)" ;;
     esac
   done
   probe_start
