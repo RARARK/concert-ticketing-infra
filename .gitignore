@@ -1,6 +1,8 @@
 # ===== 시크릿 (절대 커밋 금지: 노출 시 10점 감점) =====
 *.tfvars
 !*.tfvars.example
+# 앱 이미지 태그 한 줄 (시크릿 없음, 지시서 2-5)
+!terraform/app-image.auto.tfvars
 .env
 .env.*
 !.env.example

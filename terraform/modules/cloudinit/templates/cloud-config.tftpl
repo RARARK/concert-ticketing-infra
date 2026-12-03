@@ -1,0 +1,49 @@
+#cloud-config
+# concert-ticketing ${role} VM. 공통 구조: modules/cloudinit/templates/cloud-config.tftpl
+# 이 user_data에는 비밀번호가 들어갈 수 있다 (지시서 2-7: 남는 곳 기록). 출력·로그에 찍지 않는다.
+ssh_pwauth: false
+disable_root: true
+ssh_authorized_keys:
+%{ for k in ssh_public_keys ~}
+  - ${jsonencode(k)}
+%{ endfor ~}
+
+# apt 기본 미러만 바꾸고 보안 업데이트 소스는 명시해 그대로 둔다 (지시서 2-6)
+apt:
+  primary:
+    - arches: [default]
+      uri: ${jsonencode(apt_mirror)}
+  security:
+    - arches: [default]
+      uri: "http://security.ubuntu.com/ubuntu/"
+
+# package_update/packages 모듈은 쓰지 않는다. egress 규칙이 VM 생성 뒤에 만들어지므로
+# 외부 접속을 기다린 뒤 provision.sh에서 설치한다 (1단계 1차 apply 530 오류).
+package_update: false
+package_upgrade: false
+
+# 시각 기록: /var/lib/provision-timestamps, "<단계> <epoch초.밀리초> <ISO 8601>". 부팅마다 한 줄 추가
+bootcmd:
+  - [sh, -c, 'echo "cloudinit_start $(date +%s.%3N) $(date --iso-8601=seconds)" >> /var/lib/provision-timestamps']
+
+write_files:
+  - path: /etc/provision/role
+    permissions: '0644'
+    content: ${jsonencode("${role}\n")}
+  - path: /etc/provision/ufw.rules
+    permissions: '0644'
+    content: ${jsonencode(ufw_rules)}
+  - path: /usr/local/lib/provision-lib.sh
+    permissions: '0644'
+    content: ${jsonencode(lib)}
+%{ for f in files ~}
+  - path: ${f.path}
+    permissions: '${f.permissions}'
+    content: ${jsonencode(f.content)}
+%{ endfor ~}
+  - path: /usr/local/sbin/provision.sh
+    permissions: '0700'
+    content: ${jsonencode(script)}
+
+runcmd:
+  - [sh, -c, '/usr/local/sbin/provision.sh > /var/log/provision.log 2>&1']

@@ -1,5 +1,6 @@
 # 이 파일을 terraform.tfvars로 복사한 뒤 실제 값을 넣는다.
 # terraform.tfvars는 .gitignore에 등록되어 있다. 절대 커밋하지 않는다.
+# app_image는 app-image.auto.tfvars(커밋됨)에 있다. 여기 넣지 않는다.
 
 # api_url: ~/w9-iac/variables.tf 의 api_url 기본값을 "그대로" 붙여 넣는다 (https://<호스트>/client/api 형식).
 # 주의: 아래 줄 전체를 바꾼다. https://나 /client/api가 두 번 들어가면 provider 오류 출력에 키가 섞일 수 있다.
@@ -7,5 +8,15 @@ api_url     = "https://api.example.invalid/client/api"
 api_key     = "<API 키>"
 secret_key  = "<시크릿 키>"
 name_prefix = "<학번>"
-zone        = "DKU"
-vpn_cidr    = "10.0.0.10/32" # VPN SNAT 주소 (클라이언트 대역 10.8.0.0/24가 아님)
+
+ssh_public_keys = [
+  "ssh-ed25519 AAAAexampleWindowsKeyOnly user@windows",
+  "ssh-ed25519 AAAAexampleWslKeyOnly user@wsl",
+]
+
+# 아래는 기본값과 같다. 바꿀 때만 넣는다.
+# zone         = "DKU"
+# vpn_cidr     = "10.0.0.10/32" # VPN SNAT 주소 (클라이언트 대역 10.8.0.0/24가 아님)
+# web_count    = 2               # S2 확장 실험 때 3
+# apt_mirror   = "http://mirror.kakao.com/ubuntu/"
+# lb_algorithm = "roundrobin"

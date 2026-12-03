@@ -1,0 +1,34 @@
+#!/bin/bash
+# loadgen 프로비저닝: k6 (GitHub 릴리스 tarball, 체크섬 검증)
+set -u
+. /usr/local/lib/provision-lib.sh
+
+ts runcmd_start
+setup_ufw || fail ufw egress apt k6
+ts ufw_done
+
+wait_egress https://github.com/ || fail egress apt k6
+ts egress_ready
+
+apt_install curl jq sysstat prometheus-node-exporter || fail apt k6
+
+install_k6() (
+  set -eu
+  ver="${k6_version}"
+  base="https://github.com/grafana/k6/releases/download/$ver"
+  tarball="k6-$ver-linux-amd64.tar.gz"
+  tmp="$(mktemp -d)"
+  cd "$tmp"
+  curl -sSfL --retry 5 --retry-all-errors --retry-delay 3 -O "$base/$tarball"
+  curl -sSfL --retry 5 --retry-all-errors --retry-delay 3 -O "$base/k6-$ver-checksums.txt"
+  sha256sum --check --ignore-missing "k6-$ver-checksums.txt"
+  tar -xzf "$tarball"
+  install -m 0755 "k6-$ver-linux-amd64/k6" /usr/local/bin/k6
+  cd /
+  rm -rf "$tmp"
+)
+install_k6 || fail k6
+k6 version
+ts k6_installed
+
+ts provision_done

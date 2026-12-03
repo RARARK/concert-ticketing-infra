@@ -20,10 +20,12 @@ jobs:
       run:
         working-directory: terraform
     steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: "1.17.1"
+          # 래퍼는 표준 출력에 명령 줄을 섞어 terraform show -json 결과를 깨뜨릴 수 있다 (render.sh)
+          terraform_wrapper: false
       - name: fmt
         run: terraform fmt -check -recursive
       - name: init (backend 없이)
@@ -36,12 +38,26 @@ jobs:
       - name: spike validate
         working-directory: terraform/spike
         run: terraform validate
+      - name: probe init·validate (backend 없이)
+        working-directory: terraform/probe
+        run: terraform init -backend=false && terraform validate
+      # 실제 루트 설정으로 cloud-init을 렌더링해 YAML 파싱·bash -n·비밀번호 파일 권한·크기를 검사한다 (API 호출 없음)
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: cloud-init 렌더링 검사
+        working-directory: .
+        run: |
+          python3 -m pip install --quiet pyyaml==6.0.2
+          bash tests/cloudinit/render.sh 2
+          bash tests/cloudinit/render.sh 3
+          FRONTEND_IMAGE=ghcr.io/example/frontend:render-test bash tests/cloudinit/render.sh 2
 
   checkov:
     name: checkov (기본 + 사용자 정의 정책)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: bridgecrewio/checkov-action@v12
         with:
           directory: terraform
@@ -53,14 +69,14 @@ jobs:
     name: checkov 사용자 정의 정책 자체 시험
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # 위반 예제(tests/policies/fixtures)에 정책을 돌려 FAILED/PASSED가 기대대로 나오는지 확인한다.
       # 이미지 버전은 checkov-action@v12가 쓰는 것과 같게 고정한다.
       - name: 정책 실행
         run: |
           docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/bridgecrewio/checkov:3.4.12 \
             -d tests/policies/fixtures --external-checks-dir terraform/policies \
-            --check CKV_DKU_1,CKV_DKU_2,CKV_DKU_3 -o json --soft-fail > checkov-selftest.json
+            --check CKV_DKU_1,CKV_DKU_2,CKV_DKU_3,CKV_DKU_4,CKV_DKU_5 -o json --soft-fail > checkov-selftest.json
       - name: 기대값 비교
         run: python3 tests/policies/check_custom_policies.py checkov-selftest.json
 
@@ -68,7 +84,7 @@ jobs:
     name: spike 앱 단위 테스트
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -81,7 +97,7 @@ jobs:
     name: gitleaks (시크릿 스캔)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       # gitleaks-action@v2는 push 이벤트에서 "첫 커밋^..마지막 커밋" 범위만 검사하는데,

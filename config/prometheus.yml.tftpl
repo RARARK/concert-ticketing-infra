@@ -1,0 +1,39 @@
+# Prometheus 수집 대상 (지시서 2-9). web은 실제 대수가 아니라 예약 슬롯 전체를 넣는다:
+# web-3을 추가해도 monitoring VM을 다시 만들 필요가 없다. 없는 슬롯은 up=0으로 보인다 (slot 라벨로 구분).
+global:
+  scrape_interval: 5s
+  scrape_timeout: 4s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["127.0.0.1:9090"]
+
+  - job_name: node
+    static_configs:
+%{ for t in node_targets ~}
+      - targets: ["${t.ip}:${node_port}"]
+        labels:
+          role: ${t.role}
+          instance_name: ${t.name}
+%{ endfor ~}
+
+  - job_name: haproxy
+    static_configs:
+%{ for t in haproxy_targets ~}
+      - targets: ["${t.ip}:${stats_port}"]
+        labels:
+          role: web
+          instance_name: ${t.name}
+%{ endfor ~}
+
+  # 앱 /metrics (3단계 앱). 자리표시자(Spike 앱)에는 없어 up=0으로 보인다
+  - job_name: app
+    metrics_path: /metrics
+    static_configs:
+%{ for t in haproxy_targets ~}
+      - targets: ["${t.ip}:${app_port}"]
+        labels:
+          role: web
+          instance_name: ${t.name}
+%{ endfor ~}

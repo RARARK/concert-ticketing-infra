@@ -1,0 +1,52 @@
+#!/bin/bash
+# web 프로비저닝: 앱(:${app_port}) + (프론트 :${front_port}) + HAProxy(:${haproxy_port}), 모두 host 네트워크 (지시서 2-2·2-3)
+# 프론트는 frontend_image가 있을 때만 띄운다 (12/4 결정, 3단계 D1)
+# 비밀번호가 든 /etc/concert/app.env를 다루므로 set -x를 쓰지 않는다.
+set -u
+. /usr/local/lib/provision-lib.sh
+
+ts runcmd_start
+setup_ufw || fail ufw egress apt image_pull container healthz haproxy
+ts ufw_done
+
+wait_egress https://ghcr.io/ || fail egress apt image_pull container healthz haproxy
+ts egress_ready
+
+apt_install docker.io prometheus-node-exporter sysstat || fail apt image_pull container healthz haproxy
+systemctl enable --now docker || fail docker image_pull container healthz haproxy
+
+# 부팅 중 docker build는 하지 않는다. CI에서 Trivy를 통과한 이미지를 받는다 (지시서 2-5)
+pull_images "${app_image}" "${haproxy_image}"%{ if frontend_image != "" } "${frontend_image}"%{ endif } || fail image_pull container healthz haproxy
+ts image_pull_done
+
+docker run -d --name app --restart unless-stopped --network host \
+  --read-only --tmpfs /tmp \
+  --env-file /etc/concert/app.env \
+  "${app_image}" || fail container healthz haproxy
+
+%{ if frontend_image != "" ~}
+# 프론트: nginx-unprivileged(비루트), :${front_port}에서 듣도록 이미지가 설정돼 있어야 한다 (3단계 계약)
+docker run -d --name frontend --restart unless-stopped --network host \
+  --read-only --tmpfs /tmp \
+  "${frontend_image}" || fail container healthz haproxy
+%{ endif ~}
+
+docker run -d --name haproxy --restart unless-stopped --network host \
+  --read-only --tmpfs /tmp \
+  -v /etc/haproxy:/usr/local/etc/haproxy:ro \
+  "${haproxy_image}" || fail container healthz haproxy
+ts container_started
+
+wait_http "http://127.0.0.1:${app_port}/healthz" 60 || fail healthz haproxy
+ts healthz_ok
+%{ if frontend_image != "" ~}
+
+wait_http "http://127.0.0.1:${front_port}/" 30 || fail frontend haproxy
+ts frontend_ok
+%{ endif ~}
+
+# HAProxy를 거쳐 앱까지 응답 (가상 라우터 LB 재포함 시간과 맞춰 본다)
+wait_http "http://127.0.0.1:${haproxy_port}/healthz" 30 || fail haproxy
+ts haproxy_ok
+
+ts provision_done

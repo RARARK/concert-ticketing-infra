@@ -6,6 +6,7 @@
 |---|---|---|---|---|
 | Terraform | 1.17.1 (WSL·CI 고정) | BUSL-1.1 | https://github.com/hashicorp/terraform | 인프라 코드 |
 | terraform-provider-cloudstack | 0.5.x | Apache-2.0 | https://github.com/cloudstack/terraform-provider-cloudstack | CloudStack 자원 관리 |
+| terraform-provider-random (hashicorp/random) | 3.9.1 (lock 고정) | MPL-2.0 | https://github.com/hashicorp/terraform-provider-random | Redis·PostgreSQL·Grafana 비밀번호 생성 |
 | PostgreSQL | 16.x | PostgreSQL License | https://www.postgresql.org | 예매 데이터 저장 |
 | Redis | 7.0.x | BSD-3-Clause (7.2 이하) | https://github.com/redis/redis | 대기열, 좌석 상태, 선점 |
 | gitleaks | 8.24.3 | MIT | https://github.com/gitleaks/gitleaks | 시크릿 스캔 (CI) |
@@ -32,10 +33,11 @@ FastAPI 의존성(Starlette, Pydantic 등)은 `terraform/spike/app/requirements.
 
 | 이름 | 버전 | 라이선스 | 출처 | 용도 |
 |---|---|---|---|---|
-| actions/checkout | v4 | MIT | https://github.com/actions/checkout | 저장소 체크아웃 |
-| hashicorp/setup-terraform | v3 | MPL-2.0 | https://github.com/hashicorp/setup-terraform | Terraform 설치 |
+| actions/checkout | v7 (node24) | MIT | https://github.com/actions/checkout | 저장소 체크아웃 |
+| hashicorp/setup-terraform | v4 (node24) | MPL-2.0 | https://github.com/hashicorp/setup-terraform | Terraform 설치 |
 | bridgecrewio/checkov-action | v12 | Apache-2.0 | https://github.com/bridgecrewio/checkov-action | Checkov 실행 |
-| actions/setup-python | v7 | MIT | https://github.com/actions/setup-python | 앱 테스트용 Python 3.12 설치 |
+| actions/setup-python | v7 | MIT | https://github.com/actions/setup-python | 앱 테스트·cloud-init 렌더링 검사용 Python 3.12 설치 |
+| PyYAML | 6.0.2 | MIT | https://github.com/yaml/pyyaml | cloud-init 렌더링 검사 (`tests/cloudinit/check.py`) |
 | Checkov 컨테이너 이미지 | ghcr.io/bridgecrewio/checkov:3.4.12 | Apache-2.0 | https://github.com/bridgecrewio/checkov | 사용자 정의 정책 자체 시험 |
 
 ### 로컬 보안 점검 도구 (CI 밖, 직접 실행)
@@ -45,6 +47,25 @@ FastAPI 의존성(Starlette, Pydantic 등)은 `terraform/spike/app/requirements.
 | Trivy (컨테이너 이미지) | aquasec/trivy:0.76.1 | Apache-2.0 | https://github.com/aquasecurity/trivy | 컨테이너 이미지 취약점 스캔 (`tools/trivy-scan.sh`) |
 | Checkov (컨테이너 이미지) | bridgecrew/checkov:3.4.12 | Apache-2.0 | https://hub.docker.com/r/bridgecrew/checkov | 로컬 정책 시험 (ghcr 이미지 pull이 로컬에서 거부되어 Docker Hub 이미지 사용, 같은 버전) |
 | gitleaks (Windows 바이너리) | 8.24.3 | MIT | https://github.com/gitleaks/gitleaks | push 전 로컬 시크릿 스캔 |
+
+### 2단계 본구축 (`terraform/`, VM에서 실행)
+
+| 이름 | 버전 | 라이선스 | 출처 | 용도 |
+|---|---|---|---|---|
+| HAProxy (Docker 공식 이미지) | haproxy:3.4.9 (3.4 LTS) | GPL-2.0 (일부 LGPL-2.1) | https://hub.docker.com/_/haproxy | web의 2단 LB (자기 앱 우선 + backup), Prometheus exporter 내장 |
+| Prometheus (이미지) | prom/prometheus:v3.16.0 | Apache-2.0 | https://github.com/prometheus/prometheus | 지표 수집 |
+| Grafana (이미지) | grafana/grafana:13.3.2 | AGPL-3.0 | https://github.com/grafana/grafana | 지표 시각화 (수정·배포 없이 실행만 함) |
+| Prometheus node_exporter (Ubuntu `prometheus-node-exporter` 패키지) | Ubuntu 24.04 저장소 버전 (설치 후 기록) | Apache-2.0 | https://packages.ubuntu.com/noble/prometheus-node-exporter | 노드 지표 |
+| Redis (Ubuntu `redis-server` 패키지) | 7.0.x (설치 후 기록) | BSD-3-Clause | https://packages.ubuntu.com/noble/redis-server | 2A 단일 구성 |
+| PostgreSQL (Ubuntu `postgresql-16` 패키지) | 16.x (설치 후 기록) | PostgreSQL License | https://packages.ubuntu.com/noble/postgresql-16 | 2A 단일 구성 |
+
+### 로컬 검사 도구 (2단계 추가)
+
+| 이름 | 버전 | 라이선스 | 출처 | 용도 |
+|---|---|---|---|---|
+| ShellCheck (이미지) | koalaman/shellcheck:v0.10.0 | GPL-3.0 | https://github.com/koalaman/shellcheck | 렌더링된 프로비저닝 스크립트 검사 (실행만 함) |
+| actionlint (이미지) | rhysd/actionlint:1.7.7 | MIT | https://github.com/rhysd/actionlint | 워크플로 검사 |
+| Redis (이미지) | redis:7.0.15 | BSD-3-Clause | https://hub.docker.com/_/redis | 렌더링된 Redis 설정 로컬 동작 확인 |
 
 (이후 추가 예정: FastAPI, Uvicorn, Gunicorn, SQLAlchemy, React, Vite, Nginx, HAProxy, keepalived, k6, Prometheus, Grafana, exporters, Trivy 등)
 

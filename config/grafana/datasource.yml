@@ -1,0 +1,10 @@
+# Grafana 데이터 소스 프로비저닝: 같은 VM의 Prometheus (host 네트워크, 127.0.0.1)
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://127.0.0.1:9090
+    isDefault: true
+    editable: false

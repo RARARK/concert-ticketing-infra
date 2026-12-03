@@ -1,0 +1,37 @@
+#!/bin/bash
+# redis 프로비저닝: Redis 7.0 (Ubuntu 24.04 패키지), 사설 IP + 127.0.0.1에서만 듣는다 (지시서 2-7)
+# 비밀번호가 든 /etc/redis/concert.conf를 다루므로 set -x를 쓰지 않는다.
+set -u
+. /usr/local/lib/provision-lib.sh
+
+ts runcmd_start
+setup_ufw || fail ufw egress apt redis
+ts ufw_done
+
+wait_egress "${apt_mirror}" || fail egress apt redis
+ts egress_ready
+
+# 패키지 설치 전에 메모리 오버커밋 설정 (Redis 권장: 백그라운드 저장 fork 실패 방지)
+echo 'vm.overcommit_memory = 1' > /etc/sysctl.d/90-redis.conf
+sysctl -q -p /etc/sysctl.d/90-redis.conf
+
+apt_install redis-server prometheus-node-exporter sysstat || fail apt redis
+
+# 프로젝트 설정은 별도 파일에 두고 기본 redis.conf 끝에서 include한다 (뒤에 나온 값이 우선)
+chown redis:redis /etc/redis/concert.conf
+chmod 0640 /etc/redis/concert.conf
+grep -q '^include /etc/redis/concert.conf' /etc/redis/redis.conf \
+  || echo 'include /etc/redis/concert.conf' >> /etc/redis/redis.conf
+systemctl restart redis-server || fail redis
+
+# 인증 없이 PING하면 NOAUTH 오류가 와야 정상 (비밀번호를 명령줄에 쓰지 않고 기동만 확인)
+for _ in $(seq 1 30); do
+  if redis-cli -h ${redis_ip} -p 6379 ping 2>&1 | grep -q NOAUTH; then
+    ts redis_ok
+    redis-server --version
+    ts provision_done
+    exit 0
+  fi
+  sleep 1
+done
+fail redis

@@ -1,0 +1,44 @@
+variable "role" {
+  description = "VM 역할. scripts/<role>.sh.tftpl을 프로비저닝 스크립트로 쓴다."
+  type        = string
+
+  validation {
+    condition     = contains(["web", "redis", "db", "monitoring", "loadgen"], var.role)
+    error_message = "role은 web·redis·db·monitoring·loadgen 중 하나여야 한다."
+  }
+}
+
+variable "ssh_public_keys" {
+  description = "ubuntu 계정에 등록할 SSH 공개키 목록"
+  type        = list(string)
+}
+
+variable "apt_mirror" {
+  description = "apt 기본 미러 URI"
+  type        = string
+}
+
+variable "ufw_rules" {
+  description = "호스트 ufw 허용 규칙 (기본 deny incoming)"
+  type = list(object({
+    port  = number
+    proto = string
+    from  = string
+  }))
+}
+
+variable "files" {
+  description = "역할별로 추가할 파일 (설정·환경변수 파일). content는 평문"
+  type = list(object({
+    path        = string
+    permissions = string
+    content     = string
+  }))
+  default = []
+}
+
+variable "script_vars" {
+  description = "scripts/<role>.sh.tftpl 렌더링 변수"
+  type        = any
+  default     = {}
+}

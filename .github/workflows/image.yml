@@ -31,7 +31,7 @@ jobs:
   build-scan-push:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: 입력 정리 (이미지 이름은 소문자)
         id: meta
