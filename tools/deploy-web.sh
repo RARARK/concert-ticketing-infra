@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# web 앱 한 대씩 교체 배포·플래그 변경·불일치 점검 (지시서 2-5, 결정 H). Windows Git Bash에서 실행한다.
+#
+# 사용:
+#   tools/deploy-web.sh deploy <ghcr.io/…/concert-ticketing-app:태그> [--probe <이름>]
+#       web-1부터 한 대씩: pull → 앱 컨테이너 교체(APP_VERSION=태그) → 로컬 /healthz 200 → HAProxy local UP
+#       → HAProxy 경유 응답의 version·node 확인 → 다음 web. 한 대라도 실패하면 멈추고,
+#       이미 바꾼 web을 모두 이전 이미지로 되돌린다. 전부 성공하면 terraform/app-image.auto.tfvars를 새 태그로 바꾼다
+#       (커밋은 사람이 한다). --probe를 주면 배포 동안 loadgen에서 LB로 probe를 돌려 실패 수를 센다.
+#   tools/deploy-web.sh flags KEY=VAL [KEY=VAL …] [--probe <이름>]
+#       LOCK_MODE(none|redis) · CACHE_ENABLED(true|false) · QUEUE_ENABLED(true|false) · WEB_WORKERS(1~8)를
+#       한 대씩 app.env에 쓰고 같은 이미지로 앱을 다시 만든다. Terraform 변수는 새로 만드는 web에만 적용되므로
+#       실행 중인 web은 이것으로 바꾼다. 변경 기록: tools/results/flags.log
+#   tools/deploy-web.sh check
+#       web별 실행 중 이미지·플래그와 app-image.auto.tfvars를 비교한다. 다르면 종료 코드 1
+#
+# 롤백 = 이전 태그로 deploy를 다시 실행 (10주차 원칙).
+# 교체 중 그 web의 요청은 그 web의 HAProxy가 backup(다른 web 앱)으로 넘길 것으로 본다 → --probe로 실측.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+. "$here/ct-env.sh"
+remote="$here/deploy-web-remote.sh"
+tfvars="$CT_REPO/terraform/app-image.auto.tfvars"
+results="$here/results"
+mkdir -p "$results"
+
+image_re='^ghcr\.io/[a-z0-9_.-]+/[a-z0-9_.-]+:[A-Za-z0-9_.-]+$'
+
+die() { echo "deploy-web: $*" >&2; exit 2; }
+rrun() { local vm="$1"; shift; ct_ssh "$vm" "sudo bash -s -- $*" < "$remote"; }
+tfvars_image() { sed -n 's/^app_image *= *"\(.*\)"/\1/p' "$tfvars"; }
+running_image() { rrun "$1" info | sed -n 's/^image=//p'; }
+
+probe_name=""
+probe_start() {
+  [ -n "$probe_name" ] || return 0
+  [[ "$probe_name" =~ ^[A-Za-z0-9._-]+$ ]] || die "probe 이름은 영문·숫자·._-만"
+  ct_scp_to loadgen "$CT_REPO/scenarios/S1-failure/probe.sh" probe.sh
+  ct_ssh loadgen "chmod +x ~/probe.sh; mkdir -p ~/results; test ! -e ~/results/$probe_name.csv" \
+    || die "loadgen에 이미 결과가 있다: ~/results/$probe_name.csv"
+  # 최대 15분. 배포가 끝나면 종료시킨다
+  ct_ssh loadgen "nohup ~/probe.sh http://$CT_LB_IP/ ~/results/$probe_name.csv 900 500 2 < /dev/null > ~/results/$probe_name.probe.log 2>&1 & echo \$! > ~/results/$probe_name.pid"
+  echo "[probe] 시작: $probe_name (0.5초 간격, LB /). 기준 구간 10초"
+  sleep 10
+}
+probe_stop() {
+  [ -n "$probe_name" ] || return 0
+  sleep 10
+  ct_ssh loadgen "kill -TERM \$(cat ~/results/$probe_name.pid) 2>/dev/null; sleep 3; true"
+  ct_scp_from loadgen "results/$probe_name.csv" "$results/$probe_name.csv"
+  echo "[probe] 결과: $results/$probe_name.csv"
+  PYTHONIOENCODING=utf-8 python - "$results/$probe_name.csv" "$1" "$2" <<'PY' | tee "$results/$probe_name.summary.txt"
+import csv, sys
+from collections import Counter
+rows = list(csv.DictReader(open(sys.argv[1], encoding="utf-8")))
+t0, t1 = int(sys.argv[2]), int(sys.argv[3])
+def summary(rs, label):
+    fail = [r for r in rs if r["http_code"] != "200"]
+    print(f"{label}: 요청 {len(rs)}, 실패 {len(fail)} "
+          f"(코드 {dict(Counter(r['http_code'] + '/' + r['curl_exit'] for r in fail))}), "
+          f"응답 web {dict(Counter(r['node'] for r in rs if r['node']))}")
+summary([r for r in rows if int(r["sent_ms"]) < t0], "배포 전")
+summary([r for r in rows if t0 <= int(r["sent_ms"]) <= t1], "배포 중")
+summary([r for r in rows if int(r["sent_ms"]) > t1], "배포 후")
+PY
+}
+
+# 한 대 교체: rrun recreate. 성공하면 0
+recreate() {
+  local vm="$1" image="$2"
+  shift 2
+  local line
+  line=$(rrun "$vm" recreate "$image" "$@" 2>&1 | tail -1) || true
+  echo "  $vm: $line"
+  [[ "$line" == OK* ]]
+}
+
+cmd_deploy() {
+  local image="$1" tag prev_tfvars vm done_vms=() t_start t_end
+  [[ "$image" =~ $image_re ]] || die "이미지는 ghcr.io/<소문자 owner>/<이름>:<태그> 형식: $image"
+  [[ "$image" == *:latest ]] && die "latest 태그는 쓰지 않는다"
+  tag="${image##*:}"
+  prev_tfvars=$(tfvars_image)
+  declare -A prev=()
+  for vm in $CT_WEBS; do prev[$vm]=$(running_image "$vm"); done
+  echo "배포: $image (web: $CT_WEBS)"
+  for vm in $CT_WEBS; do echo "  현재 $vm: ${prev[$vm]}"; done
+  probe_start
+  t_start=$(ct_now_ms)
+  for vm in $CT_WEBS; do
+    echo "[$vm] 교체 시작"
+    if recreate "$vm" "$image" "APP_VERSION=$tag"; then
+      done_vms+=("$vm")
+    else
+      echo "[$vm] 실패 → 중단, 되돌리기" >&2
+      local rv
+      for rv in "$vm" "${done_vms[@]}"; do
+        recreate "$rv" "${prev[$rv]}" "APP_VERSION=${prev[$rv]##*:}" || echo "  $rv 되돌리기 실패: 수동 확인 필요" >&2
+      done
+      t_end=$(ct_now_ms); probe_stop "$t_start" "$t_end"
+      echo "실패. app-image.auto.tfvars는 그대로 ($prev_tfvars)" >&2
+      exit 1
+    fi
+  done
+  t_end=$(ct_now_ms)
+  echo "배포 완료: $(( (t_end - t_start) / 1000 ))초"
+  probe_stop "$t_start" "$t_end"
+  if [ "$prev_tfvars" != "$image" ]; then
+    sed -i "s|^app_image *= *\".*\"|app_image = \"$image\"|" "$tfvars"
+    echo "app-image.auto.tfvars 갱신: $prev_tfvars → $image (커밋은 직접)"
+  fi
+}
+
+cmd_flags() {
+  local kv vm img
+  [ "$#" -gt 0 ] || die "KEY=VAL이 필요하다"
+  for kv in "$@"; do
+    case "$kv" in
+      LOCK_MODE=none | LOCK_MODE=redis) ;;
+      CACHE_ENABLED=true | CACHE_ENABLED=false | QUEUE_ENABLED=true | QUEUE_ENABLED=false) ;;
+      WEB_WORKERS=[1-8]) ;;
+      *) die "허용하지 않는 값: $kv (LOCK_MODE none|redis, CACHE_ENABLED·QUEUE_ENABLED true|false, WEB_WORKERS 1~8)" ;;
+    esac
+  done
+  probe_start
+  local t_start t_end
+  t_start=$(ct_now_ms)
+  for vm in $CT_WEBS; do
+    img=$(running_image "$vm")
+    echo "[$vm] 플래그 $* (이미지 그대로: $img)"
+    recreate "$vm" "$img" "$@" || { echo "[$vm] 실패 → 중단. 앞 web은 이미 바뀌었을 수 있다: check로 확인" >&2; exit 1; }
+    echo "$(date --iso-8601=seconds) $vm $*" >> "$results/flags.log"
+  done
+  t_end=$(ct_now_ms)
+  probe_stop "$t_start" "$t_end"
+  cmd_check || true
+}
+
+cmd_check() {
+  local want vm info img rc=0
+  want=$(tfvars_image)
+  echo "app-image.auto.tfvars: $want"
+  for vm in $CT_WEBS; do
+    info=$(rrun "$vm" info)
+    img=$(sed -n 's/^image=//p' <<< "$info")
+    printf '%-6s %s  %s\n' "$vm" "$( [ "$img" = "$want" ] && echo 일치 || echo 불일치)" \
+      "$(tr '\n' ' ' <<< "$info")"
+    [ "$img" = "$want" ] || rc=1
+  done
+  return "$rc"
+}
+
+sub="${1:-}"
+shift || true
+args=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --probe) probe_name="${2:?--probe 이름}"; shift 2 ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+ct_load
+case "$sub" in
+  deploy) [ "${#args[@]}" -eq 1 ] || die "deploy <이미지:태그>"; cmd_deploy "${args[0]}" ;;
+  flags) cmd_flags "${args[@]}" ;;
+  check) cmd_check ;;
+  *) die "사용: deploy <이미지:태그> | flags KEY=VAL… | check  [--probe <이름>]" ;;
+esac

@@ -54,3 +54,6 @@ scenarios/*/results/
 
 # ===== 보안 스캔 원본 결과 (요약만 evidence/에 커밋) =====
 security/results/
+
+# ===== 도구 원본 결과 (요약만 evidence/에 커밋) =====
+tools/results/

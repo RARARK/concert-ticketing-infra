@@ -2,12 +2,14 @@
 """CloudStack VM 정지·시작·상태 (S1 c-vmstop 장애 주입용).
 
 사용:
-  cs_vm_power.py <tfvars> status --name <VM 이름>
-  cs_vm_power.py <tfvars> stop   --name <VM 이름> [--yes]   stopVirtualMachine (forced=false, 정상 종료)
-  cs_vm_power.py <tfvars> start  --name <VM 이름> [--yes]   startVirtualMachine
+  cs_vm_power.py <tfvars> status (--name <VM 이름> | --network-id <id> --ip <사설 IP>)
+  cs_vm_power.py <tfvars> stop   (대상 지정 같음) [--yes]   stopVirtualMachine (forced=false, 정상 종료)
+  cs_vm_power.py <tfvars> start  (대상 지정 같음) [--yes]   startVirtualMachine
+
+- 2단계(2026-12-04): VM 이름에 학번이 들어가므로 도구는 terraform output의 network_id + 사설 IP로 대상을 찾는다.
 
 - stop/start는 --yes가 없으면 보낼 요청만 출력하고 실행하지 않는다 (dry-run).
-- 대상은 이름이 정확히 1개 일치할 때만. 'spike-' 로 시작하지 않는 VM은 거부한다.
+- 대상은 정확히 1개 일치할 때만. 이름이 'spike-'(1단계)·'ct-'(2단계)로 시작하지 않는 VM은 거부한다.
 - 마지막 줄은 fault.sh와 같은 형식: "<동작> <요청 시작 ms> <작업 완료 ms> <종료코드>" (이 PC 시계)
 - 키·시크릿은 서명에만 쓰고 모든 출력은 redact()를 거친다.
 """
@@ -28,18 +30,30 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("tfvars")
     ap.add_argument("action", choices=["status", "stop", "start"])
-    ap.add_argument("--name", required=True)
+    ap.add_argument("--name")
+    ap.add_argument("--network-id")
+    ap.add_argument("--ip")
     ap.add_argument("--yes", action="store_true")
     a = ap.parse_args()
+    if bool(a.name) == bool(a.network_id and a.ip):
+        ap.error("--name 또는 (--network-id와 --ip) 중 하나로 대상을 지정한다")
     cs = CS(a.tfvars)
 
-    r = cs.call("listVirtualMachines", name=a.name, listall="true")
-    vms = [v for v in (r.get("virtualmachine") or []) if v.get("name") == a.name] if isinstance(r, dict) else []
+    if a.name:
+        r = cs.call("listVirtualMachines", name=a.name, listall="true")
+        vms = [v for v in (r.get("virtualmachine") or []) if v.get("name") == a.name] if isinstance(r, dict) else []
+        what = f"이름 '{a.name}'"
+    else:
+        r = cs.call("listVirtualMachines", networkid=a.network_id, listall="true")
+        found = (r.get("virtualmachine") or []) if isinstance(r, dict) else []
+        vms = [v for v in found
+               if any(n.get("ipaddress") == a.ip and n.get("networkid") == a.network_id for n in v.get("nic") or [])]
+        what = f"사설 IP {a.ip}"
     if len(vms) != 1:
-        sys.exit(cs.redact(f"VM 이름 '{a.name}'을 정확히 1개 찾지 못함 (찾은 수: {len(vms)}) {r if '_error' in r else ''}"))
+        sys.exit(cs.redact(f"VM({what})을 정확히 1개 찾지 못함 (찾은 수: {len(vms)}) {r if '_error' in r else ''}"))
     vm = vms[0]
-    if not vm.get("name", "").startswith("spike-"):
-        sys.exit("spike- 로 시작하는 VM만 다룬다")
+    if not vm.get("name", "").startswith(("spike-", "ct-")):
+        sys.exit("spike-·ct- 로 시작하는 VM만 다룬다")
     print(f"VM {vm['name']} state={vm.get('state')}", file=sys.stderr)
     if a.action == "status":
         print(vm.get("state"))
