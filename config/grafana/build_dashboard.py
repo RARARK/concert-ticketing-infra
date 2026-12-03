@@ -8,6 +8,7 @@ SLO 기준선(기획서): 좌석 조회 p95 300ms, 선점 p95 500ms·p99 1s, 에
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -33,13 +34,17 @@ def row(title: str, y: int) -> dict:
 
 def ts(title: str, targets: list[tuple[str, str]], x: int, y: int, w: int = 8, h: int = 8,
        unit: str = "short", lines: list[tuple[float, str]] | None = None, desc: str = "",
-       stack: bool = False, max_: float | None = None) -> dict:
+       stack: bool = False, max_: float | None = None, soft_max: float | None = None) -> dict:
     """시계열 패널. lines = [(값, 색)]: SLO 기준선을 점선으로 그린다."""
     defaults: dict = {"unit": unit, "custom": {"lineWidth": 1, "fillOpacity": 10 if stack else 0,
                                                 "showPoints": "never",
                                                 "stacking": {"mode": "normal" if stack else "none"}}}
     if max_ is not None:
         defaults["max"] = max_
+    if soft_max is not None:
+        # 값이 모두 0이면 Grafana가 축을 0~100(percentunit이면 10000%)으로 잡는다 → 작은 상한을 주되 넘으면 늘어나게
+        defaults["custom"]["axisSoftMin"] = 0
+        defaults["custom"]["axisSoftMax"] = soft_max
     if lines:
         defaults["thresholds"] = {"mode": "absolute", "steps": [{"color": "transparent", "value": None}]
                                   + [{"color": c, "value": v} for v, c in lines]}
@@ -110,7 +115,7 @@ def build() -> dict:
            8, y, stack=True, unit="reqps", desc="409(선점 충돌)·402(결제 실패)는 정상 흐름. 5xx만 에러율"),
         ts("에러율 (5xx 비율)", [(f"(sum(rate(ticketing_http_requests_total{{{API},status=~\"5..\"}}[{RI}])) or vector(0)) "
                                f"/ sum(rate(ticketing_http_requests_total{{{API}}}[{RI}]))", "5xx 비율")],
-           16, y, unit="percentunit", lines=[(0.001, "red")], desc="점선: SLO 0.1%"),
+           16, y, unit="percentunit", lines=[(0.001, "red")], soft_max=0.01, desc="점선: SLO 0.1%"),
     ]
     y += 8
     panels += [
@@ -129,7 +134,7 @@ def build() -> dict:
                                     (f"sum by (result) (rate(ticketing_seats_cache_total[{RI}]))", "cache {{result}}")],
            12, y, w=6, desc="cache 계열은 CACHE_ENABLED=true일 때만"),
         ts("의존성 오류 (/s)", [(f"sum by (instance_name, dependency) (rate(ticketing_dependency_errors_total[{RI}]))",
-                                "{{instance_name}} {{dependency}}")], 18, y, w=6),
+                                "{{instance_name}} {{dependency}}")], 18, y, w=6, soft_max=5),
     ]
     y += 8
 
@@ -160,14 +165,14 @@ def build() -> dict:
              "{{instance_name}} {{server}} 연결 오류"),
             ("sum by (instance_name, server) (increase(haproxy_server_retry_warnings_total{proxy=\"be_app\"}[1m]))",
              "{{instance_name}} {{server}} 재시도")],
-           0, y, w=12, lines=[(1, "red")],
+           0, y, w=12, lines=[(1, "red")], soft_max=5,
            desc="0이어야 한다. 응답 오류가 오르면 앱 keepalive(2초)와 HAProxy 연결 재사용 경계를 먼저 의심 (지시서 8절 결정 9)"),
         ts("be_app 5xx (HAProxy가 만든 것 포함, /s)",
            [(f"sum by (instance_name, code) (rate(haproxy_backend_http_responses_total{{proxy=\"be_app\",code=\"5xx\"}}[{RI}]))",
              "{{instance_name}} {{code}}"),
             (f"sum by (instance_name) (rate(ticketing_http_requests_total{{{API},status=~\"5..\"}}[{RI}]))",
              "{{instance_name}} 앱이 센 5xx")],
-           12, y, w=12, unit="reqps",
+           12, y, w=12, unit="reqps", soft_max=5,
            desc="HAProxy 5xx − 앱 5xx = HAProxy가 만든 502·503·504 (연결 끊김·timeout server 3초)"),
     ]
     y += 8
@@ -189,10 +194,12 @@ def build() -> dict:
     ]
     y += 8
 
+    # 내용 해시: grafana-dashboards.sh가 VM의 대시보드가 이 내용으로 바뀌었는지 확인하는 데 쓴다 (패널 수만으로는 못 가림)
+    build = hashlib.sha256(json.dumps(panels, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:12]
     return {
         "uid": "concert-s2",
         "title": "콘서트 티켓팅 — S2 측정",
-        "description": "4단계 개선 전·후 측정용 (config/grafana/build_dashboard.py로 생성)",
+        "description": f"4단계 개선 전·후 측정용 (config/grafana/build_dashboard.py로 생성, build {build})",
         "tags": ["concert", "s2"],
         "timezone": "browser",
         "editable": True,

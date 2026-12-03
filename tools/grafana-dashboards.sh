@@ -20,32 +20,33 @@ uid=concert-s2
 
 die() { echo "grafana-dashboards: $*" >&2; exit 2; }
 
-# VM에서 실행: 대시보드 API 확인 (provisioned 여부와 패널 수). 인자: uid, 최대 대기 초, 기대 패널 수(0이면 안 봄)
-# JSON만 바뀐 push는 Grafana가 updateIntervalSeconds(30초) 안에 다시 읽으므로 패널 수가 맞을 때까지 기다린다
+# VM에서 실행: 대시보드 API 확인 (provisioned 여부와 build 해시). 인자: uid, 최대 대기 초, 기대 build 해시(-면 안 봄)
+# JSON만 바뀐 push는 Grafana가 updateIntervalSeconds(30초) 안에 다시 읽으므로 해시가 맞을 때까지 기다린다
+# (패널 수로 비교했더니 수가 같은 변경에서 옛 대시보드로 OK가 났음, 2026-12-03)
 # shellcheck disable=SC2016  # VM에서 확장
 remote_check='
-uid="$1"; wait_s="$2"; want="${3:-0}"
+uid="$1"; wait_s="$2"; want="${3:--}"
 pw=$(sed -n "s/^GF_SECURITY_ADMIN_PASSWORD=//p" /etc/concert/grafana.env)
 [ -n "$pw" ] || { echo "FAIL grafana.env에 비밀번호 없음"; exit 1; }
 for _ in $(seq 1 "$wait_s"); do
   out=$(printf "user = \"admin:%s\"\n" "$pw" | curl -s -m 3 -K - "http://127.0.0.1:3000/api/dashboards/uid/$uid" || true)
   case "$out" in
     *"\"provisioned\":true"*)
-      n=$(echo "$out" | python3 -c "import json,sys; print(len(json.load(sys.stdin)[\"dashboard\"][\"panels\"]))")
-      if [ "$want" = 0 ] || [ "$n" = "$want" ]; then
-        echo "OK 대시보드 $uid 패널 $n"
+      got=$(echo "$out" | python3 -c "import json,re,sys; d=json.load(sys.stdin)[\"dashboard\"]; m=re.search(r\"build (\w+)\", d.get(\"description\", \"\")); print(len(d[\"panels\"]), m.group(1) if m else \"-\")")
+      if [ "$want" = - ] || [ "${got#* }" = "$want" ]; then
+        echo "OK 대시보드 $uid 패널 ${got% *} build ${got#* }"
         exit 0
       fi ;;
   esac
   sleep 1
 done
-echo "FAIL 대시보드 $uid 없음 또는 패널 수가 $want이 아님 (Grafana 로그: sudo docker logs grafana 2>&1 | grep -i provision)"
+echo "FAIL 대시보드 $uid 없음 또는 build가 $want이 아님 (Grafana 로그: sudo docker logs grafana 2>&1 | grep -i provision)"
 exit 1
 '
 
 cmd_check() {
   local want
-  want=$(python -c "import json,sys; print(len(json.load(open(sys.argv[1], encoding='utf-8'))['panels']))" "$src/dashboards/$uid.json")
+  want=$(python -c "import json,re,sys; print(re.search(r'build (\w+)', json.load(open(sys.argv[1], encoding='utf-8'))['description']).group(1))" "$src/dashboards/$uid.json")
   ct_ssh monitoring "sudo bash -c '$remote_check' _ $uid ${1:-5} $want"
 }
 

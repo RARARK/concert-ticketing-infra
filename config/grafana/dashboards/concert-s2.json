@@ -1,7 +1,7 @@
 {
   "uid": "concert-s2",
   "title": "콘서트 티켓팅 — S2 측정",
-  "description": "4단계 개선 전·후 측정용 (config/grafana/build_dashboard.py로 생성)",
+  "description": "4단계 개선 전·후 측정용 (config/grafana/build_dashboard.py로 생성, build b2391c9bb6aa)",
   "tags": [
     "concert",
     "s2"
@@ -533,6 +533,8 @@
             "stacking": {
               "mode": "none"
             },
+            "axisSoftMin": 0,
+            "axisSoftMax": 0.01,
             "thresholdsStyle": {
               "mode": "dashed"
             }
@@ -930,7 +932,9 @@
             "showPoints": "never",
             "stacking": {
               "mode": "none"
-            }
+            },
+            "axisSoftMin": 0,
+            "axisSoftMax": 5
           }
         },
         "overrides": []
@@ -1235,6 +1239,8 @@
             "stacking": {
               "mode": "none"
             },
+            "axisSoftMin": 0,
+            "axisSoftMax": 5,
             "thresholdsStyle": {
               "mode": "dashed"
             }
@@ -1326,7 +1332,9 @@
             "showPoints": "never",
             "stacking": {
               "mode": "none"
-            }
+            },
+            "axisSoftMin": 0,
+            "axisSoftMax": 5
           }
         },
         "overrides": []
