@@ -1211,15 +1211,173 @@
       ]
     },
     {
+      "type": "timeseries",
+      "title": "be_app 응답·연결 오류, 재시도 (1분 증가량)",
+      "description": "0이어야 한다. 응답 오류가 오르면 앱 keepalive(2초)와 HAProxy 연결 재사용 경계를 먼저 의심 (지시서 8절 결정 9)",
+      "id": 23,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 39
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (instance_name, server) (increase(haproxy_server_response_errors_total{proxy=\"be_app\"}[1m]))",
+          "legendFormat": "{{instance_name}} {{server}} 응답 오류",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (instance_name, server) (increase(haproxy_server_connection_errors_total{proxy=\"be_app\"}[1m]))",
+          "legendFormat": "{{instance_name}} {{server}} 연결 오류",
+          "range": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (instance_name, server) (increase(haproxy_server_retry_warnings_total{proxy=\"be_app\"}[1m]))",
+          "legendFormat": "{{instance_name}} {{server}} 재시도",
+          "range": true
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "be_app 5xx (HAProxy가 만든 것 포함, /s)",
+      "description": "HAProxy 5xx − 앱 5xx = HAProxy가 만든 502·503·504 (연결 끊김·timeout server 3초)",
+      "id": 24,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 39
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (instance_name, code) (rate(haproxy_backend_http_responses_total{proxy=\"be_app\",code=\"5xx\"}[$__rate_interval]))",
+          "legendFormat": "{{instance_name}} {{code}}",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (instance_name) (rate(ticketing_http_requests_total{route!~\"/metrics|/healthz|/api/version\",status=~\"5..\"}[$__rate_interval]))",
+          "legendFormat": "{{instance_name}} 앱이 센 5xx",
+          "range": true
+        }
+      ]
+    },
+    {
       "type": "row",
       "title": "노드 (web·redis·db·monitoring·loadgen)",
-      "id": 23,
+      "id": 25,
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 39
+        "y": 47
       },
       "panels": []
     },
@@ -1227,7 +1385,7 @@
       "type": "timeseries",
       "title": "CPU 사용률",
       "description": "점선 80%: loadgen이 넘으면 부하 생성기 한계 (지시서 3-2)",
-      "id": 24,
+      "id": 26,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1236,7 +1394,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 40
+        "y": 48
       },
       "fieldConfig": {
         "defaults": {
@@ -1300,7 +1458,7 @@
       "type": "timeseries",
       "title": "메모리 사용률",
       "description": "",
-      "id": 25,
+      "id": 27,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1309,7 +1467,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 40
+        "y": 48
       },
       "fieldConfig": {
         "defaults": {
@@ -1357,7 +1515,7 @@
       "type": "timeseries",
       "title": "네트워크 (수신 +, 송신 -)",
       "description": "",
-      "id": 26,
+      "id": 28,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1366,7 +1524,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 40
+        "y": 48
       },
       "fieldConfig": {
         "defaults": {

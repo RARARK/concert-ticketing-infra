@@ -150,6 +150,27 @@ def build() -> dict:
            desc="큐가 쌓이면 앱 worker 포화"),
     ]
     y += 8
+    # keepalive 경계 진단 (2026-12-03 결정): 앱(gunicorn keepalive 2초)이 닫는 연결을 HAProxy가 재사용하면
+    # retry-on을 쓰지 않으므로 502로 실패한다. L1에서 이 값이 0인지 먼저 본다
+    panels += [
+        ts("be_app 응답·연결 오류, 재시도 (1분 증가량)",
+           [("sum by (instance_name, server) (increase(haproxy_server_response_errors_total{proxy=\"be_app\"}[1m]))",
+             "{{instance_name}} {{server}} 응답 오류"),
+            ("sum by (instance_name, server) (increase(haproxy_server_connection_errors_total{proxy=\"be_app\"}[1m]))",
+             "{{instance_name}} {{server}} 연결 오류"),
+            ("sum by (instance_name, server) (increase(haproxy_server_retry_warnings_total{proxy=\"be_app\"}[1m]))",
+             "{{instance_name}} {{server}} 재시도")],
+           0, y, w=12, lines=[(1, "red")],
+           desc="0이어야 한다. 응답 오류가 오르면 앱 keepalive(2초)와 HAProxy 연결 재사용 경계를 먼저 의심 (지시서 8절 결정 9)"),
+        ts("be_app 5xx (HAProxy가 만든 것 포함, /s)",
+           [(f"sum by (instance_name, code) (rate(haproxy_backend_http_responses_total{{proxy=\"be_app\",code=\"5xx\"}}[{RI}]))",
+             "{{instance_name}} {{code}}"),
+            (f"sum by (instance_name) (rate(ticketing_http_requests_total{{{API},status=~\"5..\"}}[{RI}]))",
+             "{{instance_name}} 앱이 센 5xx")],
+           12, y, w=12, unit="reqps",
+           desc="HAProxy 5xx − 앱 5xx = HAProxy가 만든 502·503·504 (연결 끊김·timeout server 3초)"),
+    ]
+    y += 8
 
     # 4. 노드
     panels.append(row("노드 (web·redis·db·monitoring·loadgen)", y)); y += 1
