@@ -1,0 +1,13 @@
+# Grafana 대시보드 프로비저닝 (4단계 지시서 3-1). VM에는 user_data가 아니라 tools/grafana-dashboards.sh로 SSH 배포한다.
+# 경로는 컨테이너 안 기준: 호스트 /etc/grafana/provisioning이 같은 경로로 읽기 전용 마운트된다 (monitoring.sh.tftpl)
+apiVersion: 1
+providers:
+  - name: concert
+    orgId: 1
+    folder: ""
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/provisioning/dashboards/json

@@ -1,0 +1,192 @@
+"""Grafana 대시보드 JSON 생성기 (4단계 지시서 3-1). 출력: config/grafana/dashboards/concert-s2.json
+
+사용: python config/grafana/build_dashboard.py   (생성된 JSON도 커밋한다. 손으로 고치지 말고 이 파일을 고친다)
+데이터 소스는 datasource.yml의 uid "prometheus". 지표 이름·라벨은 2026-12-03 e2-2 배포의 Prometheus에서 확인한 값이다
+(route 라벨은 라우트 템플릿, HAProxy proxy는 fe_http·be_app, 노드는 instance_name 라벨).
+SLO 기준선(기획서): 좌석 조회 p95 300ms, 선점 p95 500ms·p99 1s, 에러율 0.1%.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+OUT = Path(__file__).parent / "dashboards" / "concert-s2.json"
+DS = {"type": "prometheus", "uid": "prometheus"}
+RI = "$__rate_interval"
+# 측정 대상 API만 (수집·헬스체크·버전 확인 제외)
+API = 'route!~"/metrics|/healthz|/api/version"'
+
+_id = 0
+
+
+def _next_id() -> int:
+    global _id
+    _id += 1
+    return _id
+
+
+def row(title: str, y: int) -> dict:
+    return {"type": "row", "title": title, "id": _next_id(), "collapsed": False,
+            "gridPos": {"h": 1, "w": 24, "x": 0, "y": y}, "panels": []}
+
+
+def ts(title: str, targets: list[tuple[str, str]], x: int, y: int, w: int = 8, h: int = 8,
+       unit: str = "short", lines: list[tuple[float, str]] | None = None, desc: str = "",
+       stack: bool = False, max_: float | None = None) -> dict:
+    """시계열 패널. lines = [(값, 색)]: SLO 기준선을 점선으로 그린다."""
+    defaults: dict = {"unit": unit, "custom": {"lineWidth": 1, "fillOpacity": 10 if stack else 0,
+                                                "showPoints": "never",
+                                                "stacking": {"mode": "normal" if stack else "none"}}}
+    if max_ is not None:
+        defaults["max"] = max_
+    if lines:
+        defaults["thresholds"] = {"mode": "absolute", "steps": [{"color": "transparent", "value": None}]
+                                  + [{"color": c, "value": v} for v, c in lines]}
+        defaults["custom"]["thresholdsStyle"] = {"mode": "dashed"}
+    return {
+        "type": "timeseries", "title": title, "description": desc, "id": _next_id(), "datasource": DS,
+        "gridPos": {"h": h, "w": w, "x": x, "y": y},
+        "fieldConfig": {"defaults": defaults, "overrides": []},
+        "options": {"legend": {"displayMode": "table", "placement": "bottom", "calcs": ["mean", "max"]},
+                    "tooltip": {"mode": "multi", "sort": "desc"}},
+        "targets": [{"refId": chr(65 + i), "datasource": DS, "expr": e, "legendFormat": lf, "range": True}
+                    for i, (e, lf) in enumerate(targets)],
+    }
+
+
+def stat(title: str, expr: str, x: int, y: int, w: int = 4, h: int = 4, unit: str = "short",
+         red_at: float | None = None, desc: str = "") -> dict:
+    steps = [{"color": "green", "value": None}]
+    if red_at is not None:
+        steps.append({"color": "red", "value": red_at})
+    return {
+        "type": "stat", "title": title, "description": desc, "id": _next_id(), "datasource": DS,
+        "gridPos": {"h": h, "w": w, "x": x, "y": y},
+        "fieldConfig": {"defaults": {"unit": unit, "thresholds": {"mode": "absolute", "steps": steps}},
+                        "overrides": []},
+        "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False},
+                    "colorMode": "value", "graphMode": "none", "textMode": "value"},
+        "targets": [{"refId": "A", "datasource": DS, "expr": expr, "instant": True, "range": False}],
+    }
+
+
+def p(q: float, route_re: str) -> str:
+    return (f"histogram_quantile({q}, sum by (le, route) "
+            f"(rate(ticketing_http_request_duration_seconds_bucket{{{API},route=~\"{route_re}\"}}[{RI}])))")
+
+
+def build() -> dict:
+    panels: list[dict] = []
+    y = 0
+
+    # 1. SLO 요약: 선택한 시간 범위 전체 값 (캡처할 때 범위를 테스트 구간으로 고정)
+    panels.append(row("SLO 요약 (선택한 시간 범위 전체)", y)); y += 1
+    rng = "$__range"
+    panels += [
+        stat("에러율 (5xx)", f"(sum(increase(ticketing_http_requests_total{{{API},status=~\"5..\"}}[{rng}])) or vector(0)) "
+             f"/ sum(increase(ticketing_http_requests_total{{{API}}}[{rng}]))", 0, y,
+             unit="percentunit", red_at=0.001, desc="SLO 0.1% 이하. 앱이 센 값 (HAProxy·LB 단계 오류는 아래 HAProxy 패널)"),
+        stat("좌석 조회 p95", f"histogram_quantile(0.95, sum by (le) (increase(ticketing_http_request_duration_seconds_bucket"
+             f"{{route=\"/api/concerts/{{concert_id}}/seats\"}}[{rng}])))", 4, y, unit="s", red_at=0.3,
+             desc="SLO 300ms. 버킷 경계(0.2·0.3·0.5s) 사이는 보간값"),
+        stat("선점 p95", f"histogram_quantile(0.95, sum by (le) (increase(ticketing_http_request_duration_seconds_bucket"
+             f"{{route=\"/api/holds\",method=\"POST\"}}[{rng}])))", 8, y, unit="s", red_at=0.5, desc="SLO 500ms"),
+        stat("선점 p99", f"histogram_quantile(0.99, sum by (le) (increase(ticketing_http_request_duration_seconds_bucket"
+             f"{{route=\"/api/holds\",method=\"POST\"}}[{rng}])))", 12, y, unit="s", red_at=1.0, desc="SLO 1s"),
+        stat("예매 유니크 위반", f"sum(increase(ticketing_booking_unique_violations_total[{rng}])) or vector(0)", 16, y,
+             red_at=1, desc="결제 단계에서 DB 유니크 제약이 막은 수 (LOCK_MODE=none의 중복 선점 결과). 중복 예매 자체는 0이어야 한다"),
+        stat("의존성 오류 (503)", f"sum(increase(ticketing_dependency_errors_total[{rng}])) or vector(0)", 20, y, red_at=1,
+             desc="Redis·DB 오류 또는 DB 풀 대기 초과. 종류는 앱 로그 dependency_error"),
+    ]
+    y += 4
+
+    # 2. 앱
+    panels.append(row("앱 (web별 /metrics 합계)", y)); y += 1
+    panels += [
+        ts("요청 수 (API별, req/s)", [(f"sum by (route) (rate(ticketing_http_requests_total{{{API}}}[{RI}]))", "{{route}}")],
+           0, y, stack=True, unit="reqps"),
+        ts("응답 코드 (req/s)", [(f"sum by (status) (rate(ticketing_http_requests_total{{{API}}}[{RI}]))", "{{status}}")],
+           8, y, stack=True, unit="reqps", desc="409(선점 충돌)·402(결제 실패)는 정상 흐름. 5xx만 에러율"),
+        ts("에러율 (5xx 비율)", [(f"(sum(rate(ticketing_http_requests_total{{{API},status=~\"5..\"}}[{RI}])) or vector(0)) "
+                               f"/ sum(rate(ticketing_http_requests_total{{{API}}}[{RI}]))", "5xx 비율")],
+           16, y, unit="percentunit", lines=[(0.001, "red")], desc="점선: SLO 0.1%"),
+    ]
+    y += 8
+    panels += [
+        ts("p95 응답 시간 (API별)", [(p(0.95, ".*"), "{{route}}")], 0, y, w=12, unit="s",
+           lines=[(0.3, "orange"), (0.5, "red")], desc="점선: 좌석 조회 300ms, 선점 500ms. 앱 안에서 잰 값 (gunicorn 대기 제외)"),
+        ts("p99 응답 시간 (API별)", [(p(0.99, ".*"), "{{route}}")], 12, y, w=12, unit="s",
+           lines=[(1.0, "red")], desc="점선: 선점 p99 1s"),
+    ]
+    y += 8
+    panels += [
+        ts("선점 결과 (/s)", [(f"sum by (lock_mode, result) (rate(ticketing_holds_total[{RI}]))", "{{lock_mode}} {{result}}")],
+           0, y, w=6, stack=True),
+        ts("결제 결과 (/s)", [(f"sum by (lock_mode, result) (rate(ticketing_payments_total[{RI}]))", "{{lock_mode}} {{result}}")],
+           6, y, w=6, stack=True, desc="seat_taken = 유니크 위반 409"),
+        ts("좌석 응답 200/304 (/s)", [(f"sum by (result) (rate(ticketing_seats_responses_total[{RI}]))", "{{result}}"),
+                                    (f"sum by (result) (rate(ticketing_seats_cache_total[{RI}]))", "cache {{result}}")],
+           12, y, w=6, desc="cache 계열은 CACHE_ENABLED=true일 때만"),
+        ts("의존성 오류 (/s)", [(f"sum by (instance_name, dependency) (rate(ticketing_dependency_errors_total[{RI}]))",
+                                "{{instance_name}} {{dependency}}")], 18, y, w=6),
+    ]
+    y += 8
+
+    # 3. HAProxy (web별)
+    panels.append(row("HAProxy (web별, be_app = local 앱 + backup 다른 web 앱)", y)); y += 1
+    panels += [
+        ts("수신 요청 (fe_http, req/s)", [(f"sum by (instance_name) (rate(haproxy_frontend_http_requests_total{{proxy=\"fe_http\"}}[{RI}]))",
+                                          "{{instance_name}}")], 0, y, w=6, unit="reqps",
+           desc="가상 라우터 LB가 web에 나눠 준 양. k6 송신 RPS와 합계 비교 (LB 손실 추정)"),
+        ts("be_app 응답 코드 (/s)", [(f"sum by (instance_name, code) (rate(haproxy_backend_http_responses_total{{proxy=\"be_app\"}}[{RI}]))",
+                                     "{{instance_name}} {{code}}")], 6, y, w=6),
+        ts("서버 상태 (1 = UP)", [("haproxy_server_status{proxy=\"be_app\",state=\"UP\"}", "{{instance_name}} {{server}}")],
+           12, y, w=6, max_=1),
+        ts("현재 세션·큐 (be_app)", [("sum by (instance_name, server) (haproxy_server_current_sessions{proxy=\"be_app\"})",
+                                     "{{instance_name}} {{server}} 세션"),
+                                    ("sum by (instance_name) (haproxy_backend_current_queue{proxy=\"be_app\"})",
+                                     "{{instance_name}} 큐")], 18, y, w=6,
+           desc="큐가 쌓이면 앱 worker 포화"),
+    ]
+    y += 8
+
+    # 4. 노드
+    panels.append(row("노드 (web·redis·db·monitoring·loadgen)", y)); y += 1
+    nodes = 'job="node"'
+    panels += [
+        ts("CPU 사용률", [(f"100 * (1 - avg by (instance_name) (rate(node_cpu_seconds_total{{{nodes},mode=\"idle\"}}[{RI}])))",
+                          "{{instance_name}}")], 0, y, w=8, unit="percent", max_=100,
+           lines=[(80, "red")], desc="점선 80%: loadgen이 넘으면 부하 생성기 한계 (지시서 3-2)"),
+        ts("메모리 사용률", [(f"100 * (1 - node_memory_MemAvailable_bytes{{{nodes}}} / node_memory_MemTotal_bytes{{{nodes}}})",
+                            "{{instance_name}}")], 8, y, w=8, unit="percent", max_=100),
+        ts("네트워크 (수신 +, 송신 -)",
+           [(f"sum by (instance_name) (rate(node_network_receive_bytes_total{{{nodes},device!~\"lo|docker.*|veth.*|br-.*\"}}[{RI}]))",
+             "{{instance_name}} 수신"),
+            (f"-sum by (instance_name) (rate(node_network_transmit_bytes_total{{{nodes},device!~\"lo|docker.*|veth.*|br-.*\"}}[{RI}]))",
+             "{{instance_name}} 송신")], 16, y, w=8, unit="Bps"),
+    ]
+    y += 8
+
+    return {
+        "uid": "concert-s2",
+        "title": "콘서트 티켓팅 — S2 측정",
+        "description": "4단계 개선 전·후 측정용 (config/grafana/build_dashboard.py로 생성)",
+        "tags": ["concert", "s2"],
+        "timezone": "browser",
+        "editable": True,
+        "refresh": "5s",
+        "time": {"from": "now-30m", "to": "now"},
+        "schemaVersion": 39,
+        "version": 1,
+        "panels": panels,
+        "templating": {"list": []},
+        "annotations": {"list": []},
+    }
+
+
+if __name__ == "__main__":
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    d = build()
+    OUT.write_text(json.dumps(d, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    print(f"{OUT} 패널 {sum(1 for x in d['panels'] if x['type'] != 'row')}개")

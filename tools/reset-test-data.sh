@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# 시험 데이터 정리 (4단계 지시서 3-3, 2단계 결과 9-7 절차). Windows Git Bash에서 실행한다.
+#
+# 사용: tools/reset-test-data.sh status        예매 수·남은 선점 키·좌석 상태만 본다 (바꾸지 않음)
+#       tools/reset-test-data.sh reset [--yes] 선점 키가 모두 만료되길 기다린 뒤 예매를 모두 지운다
+#
+# reset 순서
+#   1. 현재 상태 출력 (예매 수, Redis hold:*·holdinfo:* 키 수, LB 좌석 상태 A/H/S 개수)
+#   2. 선점 키가 남아 있으면 0이 될 때까지 기다린다 (TTL 만료. 최대 HOLD_WAIT_MAX초, 기본 330).
+#      키를 직접 지우지 않는다: 진행 중인 시험이 있으면 그 결과를 망가뜨리므로 기다리는 쪽이 안전하다
+#   3. 확인 질문 ("reset" 입력. --yes면 생략: 사람이 대화에서 승인했을 때만 쓴다)
+#   4. db-1: TRUNCATE bookings RESTART IDENTITY (공연·좌석 시드는 지우지 않는다)
+#   5. 확인: 예매 0, 좌석 1,000석 모두 A (좌석 스냅샷 TTL 1초라 최대 10초 재시도)
+#   기록: tools/results/reset.log (시각, 지우기 전 예매 수, 결과)
+#
+# 앱 지표 카운터는 그대로다 (측정은 구간 increase()로 본다. 초기화가 필요하면 deploy-web.sh flags로 앱 재생성).
+# Redis 비밀번호는 redis-1 안에서 root만 읽는 /etc/redis/concert.conf에서 읽어 REDISCLI_AUTH로 넘긴다
+# (명령줄·출력에 나오지 않음). KEYS는 막혀 있어 SCAN을 쓴다.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+. "$here/ct-env.sh"
+results="$here/results"
+mkdir -p "$results"
+log="$results/reset.log"
+concert=1
+seat_total=1000
+wait_max="${HOLD_WAIT_MAX:-330}"
+[[ "$wait_max" =~ ^[0-9]{1,4}$ ]] || { echo "HOLD_WAIT_MAX는 초(숫자)" >&2; exit 2; }
+
+die() { echo "reset-test-data: $*" >&2; exit 2; }
+
+psql_db() { ct_ssh db-1 "sudo -u postgres psql -d ticketing -At -v ON_ERROR_STOP=1"; }
+bookings_count() { echo "SELECT count(*) FROM bookings;" | psql_db | tr -d '\r'; }
+
+# hold:* 와 holdinfo:* 키 수 ("<hold> <holdinfo>")
+# shellcheck disable=SC2016  # redis-1에서 확장
+hold_keys() {
+  ct_ssh redis-1 'sudo bash -c '\''
+export REDISCLI_AUTH=$(awk "/^requirepass /{print \$2}" /etc/redis/concert.conf)
+[ "$(redis-cli --no-auth-warning ping)" = PONG ] || { echo "FAIL redis 인증"; exit 1; }
+a=$(redis-cli --no-auth-warning --scan --pattern "hold:*" | wc -l)
+b=$(redis-cli --no-auth-warning --scan --pattern "holdinfo:*" | wc -l)
+echo "$a $b"
+'\''' | tr -d '\r'
+}
+
+# LB 좌석 상태 개수 ("A=… H=… S=…")
+seat_states() {
+  curl -fsS -m 5 "http://$CT_LB_IP/api/concerts/$concert/seats" | python -c "
+import json, sys
+from collections import Counter
+s = json.load(sys.stdin)['seats']
+c = Counter(s)
+print(f'total={len(s)} A={c.get(\"A\", 0)} H={c.get(\"H\", 0)} S={c.get(\"S\", 0)}')
+"
+}
+
+# hold_keys 결과가 "<숫자> <숫자>"인지 (인증 실패·접속 실패를 0개로 오해하지 않게)
+hold_keys_checked() {
+  local hk
+  hk=$(hold_keys) || die "redis-1 선점 키 조회 실패: $hk"
+  [[ "$hk" =~ ^[0-9]+\ [0-9]+$ ]] || die "redis-1 선점 키 조회 결과 형식 오류: $hk"
+  echo "$hk"
+}
+
+show() {
+  local hk
+  hk=$(hold_keys_checked)
+  echo "예매(bookings): $(bookings_count)건"
+  echo "Redis 선점 키: hold:* ${hk% *}개, holdinfo:* ${hk#* }개"
+  echo "좌석(LB): $(seat_states)"
+}
+
+cmd_reset() {
+  local yes="$1" hk n before t0 st
+  show
+  t0=$SECONDS
+  while :; do
+    hk=$(hold_keys_checked)
+    n=$(( ${hk% *} + ${hk#* } ))
+    [ "$n" -eq 0 ] && break
+    [ $((SECONDS - t0)) -ge "$wait_max" ] && die "선점 키가 ${wait_max}초 동안 남아 있다 (시험이 아직 돌고 있는지 확인)"
+    echo "  선점 키 $n개 남음 → 만료 대기 ($((SECONDS - t0))초 경과)"
+    sleep 10
+  done
+  echo "선점 키 0개"
+  before=$(bookings_count)
+  if [ "$yes" != yes ]; then
+    [ -t 0 ] || die "확인 질문을 받을 터미널이 없다. 사람이 직접 실행하거나, 대화에서 승인한 경우 --yes"
+    read -r -p "예매 ${before}건을 모두 지운다 (공연·좌석은 유지). 계속하려면 reset 입력: " ans
+    [ "$ans" = reset ] || die "취소"
+  fi
+  echo "TRUNCATE bookings RESTART IDENTITY;" | psql_db > /dev/null
+  [ "$(bookings_count)" = 0 ] || die "TRUNCATE 뒤에도 예매가 남아 있다"
+  for _ in $(seq 1 10); do
+    st=$(seat_states)
+    [ "$st" = "total=$seat_total A=$seat_total H=0 S=0" ] && break
+    sleep 1
+  done
+  echo "좌석(LB): $st"
+  if [ "$st" = "total=$seat_total A=$seat_total H=0 S=0" ]; then
+    echo "$(date --iso-8601=seconds) reset OK bookings_before=$before seats=$st" >> "$log"
+    echo "정리 완료 (기록: $log)"
+  else
+    echo "$(date --iso-8601=seconds) reset WARN bookings_before=$before seats=$st" >> "$log"
+    die "예매는 지웠지만 좌석이 모두 A가 아니다: $st"
+  fi
+}
+
+ct_load
+case "${1:-}" in
+  status) show ;;
+  reset)
+    case "${2:-}" in "") cmd_reset no ;; --yes) cmd_reset yes ;; *) die "reset [--yes]" ;; esac ;;
+  *) die "사용: status | reset [--yes]" ;;
+esac
