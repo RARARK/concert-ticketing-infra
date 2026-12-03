@@ -1,0 +1,11 @@
+# 테스트용 (앱 의존성은 requirements.txt). 2026-12-03 기준, Python 3.12 / linux x86_64로 해석해 고정
+-r requirements.txt
+pytest==9.2.0
+httpx2==2.17.0
+httpcore2==2.17.0
+pluggy==1.7.0
+iniconfig==2.3.1
+packaging==26.4
+Pygments==2.21.0
+truststore==0.10.5
+colorama==0.4.6; sys_platform == "win32"

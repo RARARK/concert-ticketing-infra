@@ -31,7 +31,58 @@ services:
       timeout: 3s
       retries: 10
 
-  # app, frontend 서비스는 3단계(앱 MVP)에서 추가한다.
+  # 앱 (3단계). 운영과 같은 조건: 비루트 10001, read-only 루트, /tmp만 tmpfs
+  app:
+    # 로컬 빌드 태그도 latest를 쓰지 않는다
+    image: concert-ticketing-app:dev-local
+    build:
+      context: ./app
+      args:
+        APP_VERSION: dev
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      APP_VERSION: dev
+      WEB_WORKERS: ${WEB_WORKERS:-2}
+      # 로컬 Redis는 비밀번호 없음. DB 비밀번호는 .env에서 (커밋 금지)
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379/0
+      LOCK_MODE: ${LOCK_MODE:-redis}
+      CACHE_ENABLED: ${CACHE_ENABLED:-true}
+      QUEUE_ENABLED: ${QUEUE_ENABLED:-false}
+      HOLD_TTL_SECONDS: ${HOLD_TTL_SECONDS:-300}
+      PAYMENT_DELAY_MS: ${PAYMENT_DELAY_MS:-300}
+      PAYMENT_FAIL_RATE: ${PAYMENT_FAIL_RATE:-0.0}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/32}
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # 프론트 개발 서버 (Vite). /api는 Vite 프록시로 앱에 넘긴다 (지시서 5절).
+  # 운영 이미지(nginx-unprivileged :8081)는 frontend/Dockerfile. node_modules는 바인드 마운트 안(.gitignore)
+  frontend:
+    image: node:26.14.0-trixie-slim
+    user: "node"
+    working_dir: /src
+    command: ["sh", "-c", "npm ci --no-audit --no-fund && exec npm run dev -- --host 0.0.0.0 --port 5173"]
+    environment:
+      VITE_API_PROXY: http://app:8000
+      VITE_POLL: "1"
+      VITE_FRONTEND_VERSION: dev
+      VITE_ALLOWED_HOSTS: frontend
+    volumes:
+      - ./frontend:/src
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      - app
 
 volumes:
   pg-data:

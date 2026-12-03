@@ -74,3 +74,33 @@ FastAPI 의존성(Starlette, Pydantic 등)은 `terraform/spike/app/requirements.
 - Redis는 7.4부터 라이선스가 바뀌었으므로, 실제 설치 버전을 확인해 해당 버전의 라이선스를 기재한다.
 - GPL·AGPL 계열은 사용 조건을 확인한다.
 - 라이선스는 각 프로젝트의 LICENSE 파일로 최종 확인한다.
+
+### 3단계 앱 MVP (`app/`)
+
+FastAPI·Uvicorn·Gunicorn·uvicorn-worker·pytest·httpx2는 1단계 Spike와 같은 버전이다 (위 표). 전체 고정 목록은 `app/requirements.txt`, `app/requirements-test.txt`.
+
+| 이름 | 버전 | 라이선스 | 출처 | 용도 |
+|---|---|---|---|---|
+| Python (Docker 공식 이미지) | 3.12.16-slim-trixie | PSF-2.0 (이미지 내 OS 패키지는 각자 라이선스) | https://hub.docker.com/_/python | 앱 베이스 이미지 |
+| SQLAlchemy | 2.1.9 | MIT | https://www.sqlalchemy.org | PostgreSQL 비동기 접근 (파라미터 바인딩) |
+| greenlet | 3.5.6 | MIT AND PSF-2.0 | https://github.com/python-greenlet/greenlet | SQLAlchemy 비동기 모드 필수 의존성 |
+| asyncpg | 0.32.0 | Apache-2.0 | https://github.com/MagicStack/asyncpg | PostgreSQL 비동기 드라이버 |
+| redis-py | 8.2.0 | MIT | https://github.com/redis/redis-py | Redis 클라이언트 (asyncio) |
+| prometheus_client | 0.26.0 | Apache-2.0 AND BSD-2-Clause | https://github.com/prometheus/client_python | 앱 `/metrics` (gunicorn 다중 프로세스 모드) |
+
+### 3단계 프론트 (`frontend/`)
+
+전체 고정 목록은 `frontend/package-lock.json`. 실행 이미지에는 빌드 결과(정적 파일)만 들어가며, 아래 "빌드" 항목은 이미지에 포함되지 않는다.
+
+| 이름 | 버전 | 라이선스 | 출처 | 용도 |
+|---|---|---|---|---|
+| React / React DOM | 19.3.1 | MIT | https://github.com/facebook/react | 화면 (scheduler 0.28.0 포함) |
+| TanStack Query (react-query, query-core) | 5.108.4 | MIT | https://github.com/TanStack/query | 좌석 상태 폴링(1.5초)·요청 상태 관리 |
+| React Router | 8.5.3 | MIT | https://github.com/remix-run/react-router | 화면 경로 (의존: @remix-run/route-pattern, cookie-es — MIT) |
+| nginx-unprivileged (이미지) | nginxinc/nginx-unprivileged:1.31.7-alpine3.24 (+ 빌드 때 brotli-libs=1.2.1-r0 고정 설치) | nginx: BSD-2-Clause (이미지 내 OS 패키지는 각자 라이선스) | https://github.com/nginx/docker-nginx-unprivileged | 프론트 정적 파일 제공 (비루트 UID 101, :8081). 1.30.6은 CRITICAL 4건이라 제외 |
+| Node.js (이미지, 빌드) | node:26.14.0-trixie-slim (LTS Lithium) | MIT | https://hub.docker.com/_/node | 프론트 빌드 단계, 로컬 Vite 개발 서버 |
+| Vite (빌드) | 8.4.1 | MIT | https://github.com/vitejs/vite | 개발 서버·번들 (의존: rolldown 1.3.4 MIT, lightningcss 1.33.0 MPL-2.0, postcss 8.5.34 MIT 등) |
+| @vitejs/plugin-react (빌드) | 6.3.1 | MIT | https://github.com/vitejs/vite-plugin-react | JSX 변환 |
+| TypeScript (빌드) | 7.0.2 | Apache-2.0 | https://github.com/microsoft/typescript-go | 타입 검사 |
+| @types/react, @types/react-dom (빌드) | 19.3.3 / 19.3.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | 타입 정의 |
+| Playwright for Python (이미지, 로컬 검증 전용) | mcr.microsoft.com/playwright/python:v1.65.3-noble, playwright==1.65.3 | Apache-2.0 | https://github.com/microsoft/playwright-python | 브라우저 흐름 확인·화면 캡처 (`tests/app/e2e/capture.py`), 배포물에 포함 안 됨 |
