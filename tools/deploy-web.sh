@@ -9,7 +9,8 @@
 #       (커밋은 사람이 한다). --probe를 주면 배포 동안 loadgen에서 LB로 probe를 돌려 실패 수를 센다.
 #   tools/deploy-web.sh flags KEY=VAL [KEY=VAL …] [--probe <이름>]
 #       LOCK_MODE(none|redis) · CACHE_ENABLED(true|false) · QUEUE_ENABLED(true|false) · WEB_WORKERS(1~8)
-#       · 시험용 PAYMENT_FAIL_RATE(0~1) · PAYMENT_DELAY_MS(0~9999) · HOLD_TTL_SECONDS(1~999)를
+#       · 시험용 PAYMENT_FAIL_RATE(0~1) · PAYMENT_DELAY_MS(0~9999) · HOLD_TTL_SECONDS(1~999)
+#       · 대기열 QUEUE_CAPACITY(1~9999) · QUEUE_RATE_PER_SEC(1~999) · QUEUE_SESSION_SECONDS(1~9999) · QUEUE_POLL_SECONDS(1~60)를
 #       한 대씩 app.env에 쓰고 같은 이미지로 앱을 다시 만든다. Terraform 변수는 새로 만드는 web에만 적용되므로
 #       실행 중인 web은 이것으로 바꾼다. 변경 기록: tools/results/flags.log
 #   tools/deploy-web.sh check
@@ -130,7 +131,13 @@ cmd_flags() {
       PAYMENT_FAIL_RATE=*) [[ "${kv#*=}" =~ ^(0(\.[0-9]{1,3})?|1(\.0{1,3})?)$ ]] || die "PAYMENT_FAIL_RATE는 0~1: $kv" ;;
       PAYMENT_DELAY_MS=*) [[ "${kv#*=}" =~ ^[0-9]{1,4}$ ]] || die "PAYMENT_DELAY_MS는 0~9999: $kv" ;;
       HOLD_TTL_SECONDS=*) [[ "${kv#*=}" =~ ^[1-9][0-9]{0,2}$ ]] || die "HOLD_TTL_SECONDS는 1~999: $kv" ;;
-      *) die "허용하지 않는 값: $kv (LOCK_MODE none|redis, CACHE_ENABLED·QUEUE_ENABLED true|false, WEB_WORKERS 1~8, PAYMENT_FAIL_RATE 0~1, PAYMENT_DELAY_MS 0~9999, HOLD_TTL_SECONDS 1~999)" ;;
+      # 대기열 (5단계 지시서 3-4, 2026-12-03 추가). Sentinel 값(특히 비밀번호)은 여기로 받지 않는다: 명령줄에 남으므로
+      # 2B에서 Terraform 시크릿 → cloud-init app.env로 넣는다
+      QUEUE_CAPACITY=*) [[ "${kv#*=}" =~ ^[1-9][0-9]{0,3}$ ]] || die "QUEUE_CAPACITY는 1~9999: $kv" ;;
+      QUEUE_RATE_PER_SEC=*) [[ "${kv#*=}" =~ ^[1-9][0-9]{0,2}$ ]] || die "QUEUE_RATE_PER_SEC는 1~999: $kv" ;;
+      QUEUE_SESSION_SECONDS=*) [[ "${kv#*=}" =~ ^[1-9][0-9]{0,3}$ ]] || die "QUEUE_SESSION_SECONDS는 1~9999: $kv" ;;
+      QUEUE_POLL_SECONDS=*) [[ "${kv#*=}" =~ ^([1-9]|[1-5][0-9]|60)$ ]] || die "QUEUE_POLL_SECONDS는 1~60: $kv" ;;
+      *) die "허용하지 않는 값: $kv (LOCK_MODE none|redis, CACHE_ENABLED·QUEUE_ENABLED true|false, WEB_WORKERS 1~8, PAYMENT_FAIL_RATE 0~1, PAYMENT_DELAY_MS 0~9999, HOLD_TTL_SECONDS 1~999, QUEUE_CAPACITY 1~9999, QUEUE_RATE_PER_SEC 1~999, QUEUE_SESSION_SECONDS 1~9999, QUEUE_POLL_SECONDS 1~60)" ;;
     esac
   done
   probe_start

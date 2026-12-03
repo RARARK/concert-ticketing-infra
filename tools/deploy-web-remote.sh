@@ -22,7 +22,7 @@ shift
 env_file=/etc/concert/app.env
 app_port=8000
 haproxy_port=8080
-flag_re='^(APP_VERSION|LOCK_MODE|CACHE_ENABLED|QUEUE_ENABLED|WEB_WORKERS|PAYMENT_FAIL_RATE|PAYMENT_DELAY_MS|HOLD_TTL_SECONDS)='
+flag_re='^(APP_VERSION|LOCK_MODE|CACHE_ENABLED|QUEUE_ENABLED|WEB_WORKERS|PAYMENT_FAIL_RATE|PAYMENT_DELAY_MS|HOLD_TTL_SECONDS|QUEUE_CAPACITY|QUEUE_RATE_PER_SEC|QUEUE_SESSION_SECONDS|QUEUE_POLL_SECONDS)='
 # web.sh.tftpl의 마운트(/var/lib/haproxy-admin → 컨테이너 /var/run/haproxy)와 haproxy.cfg의 stats socket과 같아야 한다
 hap_sock=/var/lib/haproxy-admin/admin.sock
 

@@ -138,6 +138,32 @@ def build() -> dict:
     ]
     y += 8
 
+    # 2-1. 대기열 (5단계 지시서 3-4·4절, QUEUE_ENABLED=true일 때만 값이 있다). 지표 이름은 앱 세션 계획(2026-12-03) 기준,
+    # 앱 구현 뒤 Prometheus에서 확인한다. 대기·입장 인원은 Redis 전체 값이라 web마다 같은 값을 보고한다 → sum이 아니라 max
+    panels.append(row("대기열 (QUEUE_ENABLED=true일 때)", y)); y += 1
+    panels += [
+        ts("대기·입장 인원", [("max(ticketing_queue_waiting)", "대기"), ("max(ticketing_queue_active)", "입장")],
+           0, y, w=6, lines=[(200, "red")], desc="점선: 동시 입장 상한 200 (QUEUE_CAPACITY). web마다 같은 값이라 max. 줄 서기·상태 확인 때만 갱신되므로 아무도 확인하지 않으면 마지막 값이 남는다"),
+        ts("입장 속도 (/s)", [(f"sum(rate(ticketing_queue_admitted_total[{RI}]))", "입장")],
+           6, y, w=6, lines=[(10, "red")], soft_max=12, desc="점선: 입장 속도 상한 초당 10명 (QUEUE_RATE_PER_SEC)"),
+        ts("대기 시간 (줄 섬 → 입장)", [
+            (f"histogram_quantile(0.5, sum by (le) (rate(ticketing_queue_wait_seconds_bucket[{RI}])))", "p50"),
+            (f"histogram_quantile(0.95, sum by (le) (rate(ticketing_queue_wait_seconds_bucket[{RI}])))", "p95")],
+           12, y, w=6, unit="s", desc="목표값 없음, 보고용 (지시서 4절 ②). 최종 값은 k6 QREC 집계(s2_queue.py)가 기준"),
+        ts("미입장 거절 403 (/s)", [(f"sum by (route) (rate(ticketing_queue_not_admitted_total[{RI}]))", "{{route}}")],
+           18, y, w=6, soft_max=5, desc="not_admitted: 업무 응답(오류 아님). 에러율 패널에는 5xx만 들어감"),
+    ]
+    y += 8
+    panels += [
+        ts("대기열 API p95 (enter·status)", [(p(0.95, ".*/queue/.*"), "{{route}}")], 0, y, w=12, unit="s",
+           lines=[(0.3, "red")], desc="점선 300ms: 대기 상태 확인 SLO (지시서 4절 ①, 좌석 조회 p95와 따로 판정)"),
+        ts("대기열 API 응답 코드 (/s)",
+           [(f"sum by (route, status) (rate(ticketing_http_requests_total{{route=~\".*/queue/.*\"}}[{RI}]))",
+             "{{route}} {{status}}")], 12, y, w=12, stack=True,
+           desc="503 = Redis 장애 fail-closed (결정 8). 위 SLO 요약의 에러율(5xx)에 포함된다"),
+    ]
+    y += 8
+
     # 3. HAProxy (web별)
     panels.append(row("HAProxy (web별, be_app = local 앱 + backup 다른 web 앱)", y)); y += 1
     panels += [
