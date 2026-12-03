@@ -49,6 +49,7 @@ module "cloudinit_web" {
         frontend_enabled = local.frontend_enabled
         self_ip          = local.web_ips[count.index]
         backup_ip        = local.web_backup_ips[count.index]
+        check_inter      = var.haproxy_check_inter
       })
     },
     {

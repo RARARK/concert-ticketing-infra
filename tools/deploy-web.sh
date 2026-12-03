@@ -15,7 +15,8 @@
 #       web별 실행 중 이미지·플래그와 app-image.auto.tfvars를 비교한다. 다르면 종료 코드 1
 #
 # 롤백 = 이전 태그로 deploy를 다시 실행 (10주차 원칙).
-# 교체 중 그 web의 요청은 그 web의 HAProxy가 backup(다른 web 앱)으로 넘길 것으로 본다 → --probe로 실측.
+# 교체 중 그 web의 요청은 그 web의 HAProxy가 backup(다른 web 앱)으로 넘긴다. 헬스체크만으로는 교체 순간(약 2초)을
+# 못 잡아 실패·지연이 났으므로(s2-deploy-1) 교체 전에 local을 drain한다 (deploy-web-remote.sh, 결정 J) → --probe로 실측.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"

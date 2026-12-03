@@ -1,10 +1,15 @@
 # web-N의 HAProxy (지시서 2-2): 분산은 가상 라우터 LB가 VM 단위로 하고,
 # HAProxy는 평소 자기 앱으로만 보내다가 자기 앱이 DOWN이면 다른 web의 앱(backup)으로 넘긴다.
 # backup 대상은 web 대수와 무관하게 정한다 (web-1 → web-2, 나머지 → web-1) → web-3을 추가해도 기존 web 설정은 그대로.
-# 프론트(frontend_enabled): /api/*·/healthz → 앱, 그 외 → 프론트. 끄면 모든 경로 → 앱 (2A 자리표시자 측정용, 12/4 결정)
+# 프론트(frontend_enabled): /api/*·/healthz → 앱, 그 외 → 프론트. 끄면 모든 경로 → 앱 (2A 자리표시자 측정용, 12/3 결정)
 global
     log stdout format raw local0 notice
     maxconn 4096
+    # 런타임 API: 배포 때 local 서버를 drain으로 빼고 되돌린다 (tools/deploy-web-remote.sh, 2026-12-03 결정).
+    # 네트워크에 열지 않는 로컬 유닉스 소켓만. 컨테이너 /var/run/haproxy = 호스트 /var/lib/haproxy-admin (uid 99, 0700),
+    # 소켓 0600 → 호스트에서는 root(sudo)만 접속. set server state에는 level admin이 필요하다
+    stats socket /var/run/haproxy/admin.sock mode 600 level admin
+    stats timeout 10s
 
 defaults
     mode http
@@ -44,7 +49,7 @@ frontend fe_metrics
 backend be_app
     option httpchk GET /healthz
     http-check expect status 200
-    default-server inter 2s fall 2 rise 2
+    default-server inter ${check_inter} fall 2 rise 2
     server local 127.0.0.1:${app_port} check
     server backup ${backup_ip}:${app_port} check backup
 %{ if frontend_enabled ~}
@@ -52,7 +57,7 @@ backend be_app
 backend be_front
     option httpchk GET /
     http-check expect status 200
-    default-server inter 2s fall 2 rise 2
+    default-server inter ${check_inter} fall 2 rise 2
     server local 127.0.0.1:${front_port} check
     server backup ${backup_ip}:${front_port} check backup
 %{ endif ~}

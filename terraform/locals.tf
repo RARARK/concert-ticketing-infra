@@ -7,7 +7,7 @@ locals {
 
   # web 예약 슬롯: 허용 주소(ufw·pg_hba)와 Prometheus 대상은 실제 대수가 아니라 슬롯 기준이다.
   # cloud-init은 처음 한 번만 실행되므로, web-3을 나중에 추가해도 redis·db·기존 web·monitoring을
-  # 다시 만들지 않고 접속되게 하기 위해서다 (4단계 계획 B, 2026-12-04 사용자 승인).
+  # 다시 만들지 않고 접속되게 하기 위해서다 (4단계 계획 B, 2026-12-03 사용자 승인).
   web_slots       = 4
   web_slot_ips    = [for i in range(local.web_slots) : cidrhost(var.network_cidr, 11 + i)]
   web_ips         = slice(local.web_slot_ips, 0, var.web_count)

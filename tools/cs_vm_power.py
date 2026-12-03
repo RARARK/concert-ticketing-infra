@@ -6,7 +6,7 @@
   cs_vm_power.py <tfvars> stop   (대상 지정 같음) [--yes]   stopVirtualMachine (forced=false, 정상 종료)
   cs_vm_power.py <tfvars> start  (대상 지정 같음) [--yes]   startVirtualMachine
 
-- 2단계(2026-12-04): VM 이름에 학번이 들어가므로 도구는 terraform output의 network_id + 사설 IP로 대상을 찾는다.
+- 2단계(2026-12-03): VM 이름에 학번이 들어가므로 도구는 terraform output의 network_id + 사설 IP로 대상을 찾는다.
 
 - stop/start는 --yes가 없으면 보낼 요청만 출력하고 실행하지 않는다 (dry-run).
 - 대상은 정확히 1개 일치할 때만. 이름이 'spike-'(1단계)·'ct-'(2단계)로 시작하지 않는 VM은 거부한다.

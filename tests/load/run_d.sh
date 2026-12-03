@@ -16,7 +16,7 @@
 # 단계 사이 10초 휴식. 실패율 20% 이상이거나 p95가 3초를 넘으면 다음 단계를 실행하지 않는다 (과부하 지속 방지).
 # 결과: results/<이름>/<RPS>.k6.json, .web-sar.txt, .lg-sar.txt, 요약 results/<이름>/summary.txt
 #
-# 2단계 변경 (2026-12-04): 공용 IP·포트는 terraform output에서 받고(tools/ct-env.sh) 배포별 known_hosts 사용.
+# 2단계 변경 (2026-12-03): 공용 IP·포트는 terraform output에서 받고(tools/ct-env.sh) 배포별 known_hosts 사용.
 set -euo pipefail
 
 name="${1:?결과 이름}"

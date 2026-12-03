@@ -15,7 +15,7 @@
 #   FAULT_PORT       netdrop 포트 (기본 8080 = 가상 라우터 LB → HAProxy)
 #   PROBE_PATH       probe 경로 (기본 /. 응답 JSON의 node로 응답한 web을 구분. 프론트를 켠 구성에서는 /api/version)
 #
-# 2단계 변경 (2026-12-04)
+# 2단계 변경 (2026-12-03)
 #   - 공용 IP·포트를 인자로 받지 않고 terraform output에서 받는다 (tools/ct-env.sh). 배포별 known_hosts + accept-new
 #   - fault.sh·probe.sh를 매번 대상 VM에 복사한다 (재구축한 VM에는 없음)
 #   - vmstop: VM 이름 대신 network_id + 사설 IP로 대상을 찾는다 (tools/cs_vm_power.py --network-id --ip)

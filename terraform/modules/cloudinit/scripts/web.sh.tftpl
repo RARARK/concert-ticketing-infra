@@ -1,6 +1,6 @@
 #!/bin/bash
 # web 프로비저닝: 앱(:${app_port}) + (프론트 :${front_port}) + HAProxy(:${haproxy_port}), 모두 host 네트워크 (지시서 2-2·2-3)
-# 프론트는 frontend_image가 있을 때만 띄운다 (12/4 결정, 3단계 D1)
+# 프론트는 frontend_image가 있을 때만 띄운다 (12/3 결정, 3단계 D1)
 # 비밀번호가 든 /etc/concert/app.env를 다루므로 set -x를 쓰지 않는다.
 set -u
 . /usr/local/lib/provision-lib.sh
@@ -31,9 +31,13 @@ docker run -d --name frontend --restart unless-stopped --network host \
   "${frontend_image}" || fail container healthz haproxy
 %{ endif ~}
 
+# 런타임 API 소켓 디렉터리: HAProxy 이미지 사용자(uid 99)만 쓰고 호스트에서는 root만 읽는다.
+# /run(tmpfs)이 아닌 곳에 두어 VM 재부팅 뒤 docker가 root 소유로 새로 만들지 않게 한다 (그러면 HAProxy가 못 뜬다)
+install -d -o 99 -g 99 -m 0700 /var/lib/haproxy-admin || fail container healthz haproxy
 docker run -d --name haproxy --restart unless-stopped --network host \
   --read-only --tmpfs /tmp \
   -v /etc/haproxy:/usr/local/etc/haproxy:ro \
+  -v /var/lib/haproxy-admin:/var/run/haproxy \
   "${haproxy_image}" || fail container healthz haproxy
 ts container_started
 

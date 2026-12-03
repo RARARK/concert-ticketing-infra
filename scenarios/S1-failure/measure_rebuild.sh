@@ -14,7 +14,7 @@
 #   t_all_ready    web 전체가 기대 버전으로 한 번 이상 응답 (모든 백엔드 준비 완료)
 # 결과: results/<이름>.rebuild.txt, results/<이름>.apply.log (apiKey/signature 가림),
 #       전체 준비 후 VM별 구간표 tools/results/<이름>.timestamps.table.txt (기준 = t0)
-# 2단계 변경 (2026-12-04): 루트 terraform/, output private_ips의 web-* 개수, 구간표 자동 수집
+# 2단계 변경 (2026-12-03): 루트 terraform/, output private_ips의 web-* 개수, 구간표 자동 수집
 set -uo pipefail
 
 name="${1:?결과 이름}"

@@ -192,9 +192,20 @@ variable "web_workers" {
 }
 
 variable "haproxy_image" {
-  description = "HAProxy 공식 이미지 (3.4 LTS). Prometheus exporter 포함 확인(2026-12-04, haproxy -vv: USE_PROMEX=1)"
+  description = "HAProxy 공식 이미지 (3.4 LTS). Prometheus exporter 포함 확인(2026-12-03, haproxy -vv: USE_PROMEX=1)"
   type        = string
   default     = "haproxy:3.4.9"
+}
+
+variable "haproxy_check_inter" {
+  description = "HAProxy 헬스체크 주기(be_app·be_front의 inter, fall 2 rise 2는 고정). S1 개선 실험(2s → 1s)용. web은 user_data 변경을 무시하므로 바꾸면 web을 한 대씩 -replace 해야 적용된다"
+  type        = string
+  default     = "2s"
+
+  validation {
+    condition     = contains(["500ms", "1s", "2s", "3s"], var.haproxy_check_inter)
+    error_message = "haproxy_check_inter는 500ms, 1s, 2s, 3s 중 하나여야 합니다."
+  }
 }
 
 variable "prometheus_image" {
