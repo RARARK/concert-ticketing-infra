@@ -10,7 +10,7 @@
 | PostgreSQL | 16.x | PostgreSQL License | https://www.postgresql.org | 예매 데이터 저장 |
 | Redis | 7.0.x | BSD-3-Clause (7.2 이하) | https://github.com/redis/redis | 대기열, 좌석 상태, 선점 |
 | gitleaks | 8.24.3 | MIT | https://github.com/gitleaks/gitleaks | 시크릿 스캔 (CI) |
-| Checkov | 3.4.12 | Apache-2.0 | https://github.com/bridgecrewio/checkov | Terraform 보안 점검 (CI) |
+| Checkov | 3.4.14 (checkov-action v12 내장) | Apache-2.0 | https://github.com/bridgecrewio/checkov | Terraform 보안 점검 (CI) |
 
 ### 1단계 Spike (`terraform/spike/`)
 
@@ -38,14 +38,14 @@ FastAPI 의존성(Starlette, Pydantic 등)은 `terraform/spike/app/requirements.
 | bridgecrewio/checkov-action | v12 | Apache-2.0 | https://github.com/bridgecrewio/checkov-action | Checkov 실행 |
 | actions/setup-python | v7 | MIT | https://github.com/actions/setup-python | 앱 테스트·cloud-init 렌더링 검사용 Python 3.12 설치 |
 | PyYAML | 6.0.2 | MIT | https://github.com/yaml/pyyaml | cloud-init 렌더링 검사 (`tests/cloudinit/check.py`) |
-| Checkov 컨테이너 이미지 | ghcr.io/bridgecrewio/checkov:3.4.12 | Apache-2.0 | https://github.com/bridgecrewio/checkov | 사용자 정의 정책 자체 시험 |
+| Checkov 컨테이너 이미지 | ghcr.io/bridgecrewio/checkov:3.4.14 | Apache-2.0 | https://github.com/bridgecrewio/checkov | 사용자 정의 정책 자체 시험 |
 
 ### 로컬 보안 점검 도구 (CI 밖, 직접 실행)
 
 | 이름 | 버전 | 라이선스 | 출처 | 용도 |
 |---|---|---|---|---|
 | Trivy (컨테이너 이미지) | aquasec/trivy:0.76.1 | Apache-2.0 | https://github.com/aquasecurity/trivy | 컨테이너 이미지 취약점 스캔 (`tools/trivy-scan.sh`) |
-| Checkov (컨테이너 이미지) | bridgecrew/checkov:3.4.12 | Apache-2.0 | https://hub.docker.com/r/bridgecrew/checkov | 로컬 정책 시험 (ghcr 이미지 pull이 로컬에서 거부되어 Docker Hub 이미지 사용, 같은 버전) |
+| Checkov (컨테이너 이미지) | bridgecrew/checkov:3.4.14 | Apache-2.0 | https://hub.docker.com/r/bridgecrew/checkov | 로컬 정책 시험 (ghcr 이미지 pull이 로컬에서 거부되어 Docker Hub 이미지 사용, 같은 버전) |
 | gitleaks (Windows 바이너리) | 8.24.3 | MIT | https://github.com/gitleaks/gitleaks | push 전 로컬 시크릿 스캔 |
 
 ### 2단계 본구축 (`terraform/`, VM에서 실행)
@@ -65,6 +65,7 @@ FastAPI 의존성(Starlette, Pydantic 등)은 `terraform/spike/app/requirements.
 |---|---|---|---|---|
 | ShellCheck (이미지) | koalaman/shellcheck:v0.10.0 | GPL-3.0 | https://github.com/koalaman/shellcheck | 렌더링된 프로비저닝 스크립트 검사 (실행만 함) |
 | actionlint (이미지) | rhysd/actionlint:1.7.7 | MIT | https://github.com/rhysd/actionlint | 워크플로 검사 |
+| crane (go-containerregistry, 컨테이너 실행) | 버전 미기록 | Apache-2.0 | https://github.com/google/go-containerregistry | 2단계 GHCR 이미지 익명 pull 확인 1회 (로그인 없이 pull·digest 대조). 저장소 코드에서는 쓰지 않음 |
 | Redis (이미지) | redis:7.0.15 | BSD-3-Clause | https://hub.docker.com/_/redis | 렌더링된 Redis 설정 로컬 동작 확인 |
 
 (이후 추가 예정: FastAPI, Uvicorn, Gunicorn, SQLAlchemy, React, Vite, Nginx, HAProxy, keepalived, k6, Prometheus, Grafana, exporters, Trivy 등)
