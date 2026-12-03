@@ -10,6 +10,7 @@
 | `s2-spike.js` | L3 스파이크 | 0 → 1,000 VU(10초) → 3분 유지 → 0 |
 | `lib/s2-flow.js` | 공통: 사용자 흐름, 지표, 요약 | |
 | `s2_stages.py` | k6 원시 출력 → 단계별·API별·phase별 p50/p95/p99·요청 수·오류율 (Python 표준 라이브러리만) | |
+| `s2_queue.py` | k6 로그의 `QREC` 줄 → 대기열 공정성 위반 쌍·대기 시간·매진 전후 (5단계, 표준 라이브러리만) | |
 
 ## 사용자 1명의 흐름
 
@@ -22,6 +23,17 @@
 5. `PAY_THINK_MS`(2초 ± 50%) 뒤 `POST /api/payments`. 응답을 못 받으면(5xx·타임아웃) 같은 hold_id로 2번 다시 보냄 (프론트·D12와 같음)
 6. `GET /api/bookings` → 사용자 퇴장, 같은 VU가 다음 사용자가 됨
 - 빈 좌석이 하나도 없으면(매진): `SOLDOUT_WAIT_S`(30초) 동안 폴링하며 풀리기를 기다리다 나감
+
+### 대기열이 켜져 있으면 (5단계 지시서 6-2)
+
+서버 `/api/version`의 `queue_enabled`가 true일 때만 1번 뒤에 붙는다. **꺼져 있으면 요청이 4단계(5cf1920)와 같다** (좌석 조회에 `X-User-Id`도 붙이지 않음).
+
+1-1. `POST /api/queue/1/enter`(태그 `queue_enter`) → `poll_seconds`(5초)마다 `GET /api/queue/1/status`(태그 `queue_status`)
+- `admitted` → 2번부터 그대로 (좌석 조회에 `X-User-Id`를 붙여 입장 확인을 받음)
+- `soldout` → `SOLDOUT_WAIT_S` 동안 매진 화면에 머물다(요청 없음) 나감. 대기열 매진은 확정 기준이라 다시 풀리지 않음
+- 상태 확인 503·응답 없음 → 같은 간격으로 다시 시도 (에러율에 포함, 지시서 4절 ①). 404 `not_in_queue` → 다시 줄 섬
+- 좌석 조회·선점이 403 `not_admitted`(입장 세션 만료) → 업무 응답으로 세고 사용자 퇴장
+- 사용자마다 `QREC` 줄 1개: `join_seq`, `admitted_at_ms`(서버 Redis 시각), `wait_ms`(사용자 측), `outcome`. 사용자 ID·응답 본문 없음
 
 ## 실행 (loadgen에서)
 
@@ -37,6 +49,9 @@ k6 run -e BASE_URL=... -e TEST_ID=L3 -e SUMMARY_OUT=results/L3.json s2-spike.js
 # (선택) L3-300·L3-500: 쓰기 경로 보완 (지시서 8절 결정 8). 코드 수정 없이 VU·유지 시간만
 k6 run -e BASE_URL=... -e TEST_ID=L3-300 -e SPIKE_VUS=300 -e SPIKE_HOLD=1m -e SUMMARY_OUT=results/L3-300.json s2-spike.js
 k6 run -e BASE_URL=... -e TEST_ID=L3-500 -e SPIKE_VUS=500 -e SPIKE_HOLD=1m -e SUMMARY_OUT=results/L3-500.json s2-spike.js
+# 5단계 B2 이후 (대기열 켬): QUEUE=1이면 서버가 꺼져 있을 때 setup에서 멈추고, 대기 상태 확인 p95 threshold가 켜진다
+k6 run -e BASE_URL=... -e TEST_ID=B2 -e QUEUE=1 -e SUMMARY_OUT=results/B2.json s2-spike.js 2>&1 | tee results/B2.log
+python3 s2_queue.py results/B2.log --json results/B2.queue.json > results/B2.queue.md   # QREC 줄만 읽음
 ```
 
 ### 단계별 값 (k6 원시 출력 → `s2_stages.py`)
@@ -84,6 +99,8 @@ python3 s2_stages.py report results/L2.json results/L2.slim.csv.gz --json result
 | `REQ_TIMEOUT` | 5s | 요청 제한 시간 (프론트와 같음). 넘으면 응답 없음 = 오류 |
 | `EXPECT_LOCK_MODE`, `EXPECT_CACHE_ENABLED` | (없음) | 설정하면 `/api/version` 플래그가 다를 때 측정 전에 멈춤 |
 | `SUMMARY_OUT` | (없음) | 요약 JSON 경로 |
+| `QUEUE` | (없음) | `1` 대기열 켬 기대(서버가 끔이면 중단, `queue_status` threshold 켬), `0` 끔 기대, 비우면 서버 플래그를 따름 |
+| `QUEUE_MAX_WAIT_S` | 900 | 이보다 오래 기다리면 포기 (`outcome=timeout`) |
 
 ## 지표
 
@@ -96,4 +113,8 @@ python3 s2_stages.py report results/L2.json results/L2.slim.csv.gz --json result
 | `s2_pay_ok`(201)·`_idempotent`(200)·`_seat_taken`(409)·`_hold_expired`(409)·`_failed_402`·`_deadline_503`·`_error` | 결제 결과. `none` 모드의 중복 선점은 `pay_seat_taken`으로 드러남 |
 | `s2_session_booked`·`_gave_up`·`_soldout`·`_abandoned`·`_error` | 사용자 1명의 결말 |
 | `s2_soldout_seen_s` (min) | 매진(빈 좌석 0)이 처음 관찰된 시점, 시작 후 초 |
+| `s2_api_queue_enter`·`s2_api_queue_status` | 대기열 API 응답 시간. SLO: 상태 확인 p95 < 300ms (좌석 조회와 따로, 5xx는 전체 에러율에 포함) |
+| `s2_queue_admitted`·`_soldout`·`_timeout`·`_waiting_polls`·`_error`·`_not_in_queue` | 대기열 결과 (`_error` = 503·응답 없음 뒤 재시도) |
+| `s2_seats_not_admitted`·`s2_hold_not_admitted`·`s2_session_not_admitted` | 403 `not_admitted` (업무 응답) |
+| `s2_queue_wait_s` | 줄 서기 → 입장 (사용자 측, 상태 확인 간격만큼 거침). 서버 값은 `ticketing_queue_wait_seconds` |
 | 태그 `phase` | 그 VU가 마지막으로 본 상태: `open`(빈 좌석 있음) / `soldout`. 매진 후 요청을 따로 볼 때 |

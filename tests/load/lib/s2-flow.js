@@ -9,6 +9,12 @@
 //   → PAY_THINK_MS(±THINK_JITTER) 뒤 결제(응답 못 받으면 같은 hold_id로 PAY_RETRIES번 재시도, 프론트와 같음) → 예매 내역
 //   빈 좌석이 없으면(매진): 풀릴 때까지 SOLDOUT_WAIT_S초 동안 폴링하며 기다리다 나감
 //
+// 대기열(5단계 지시서 6-2): 서버 QUEUE_ENABLED=true일 때만 공연 목록 뒤에 붙는다 (꺼져 있으면 요청이 4단계와 같음)
+//   줄 서기(POST /api/queue/{id}/enter) → poll_seconds(5초)마다 상태 확인 → admitted면 위 흐름 그대로,
+//   soldout이면 SOLDOUT_WAIT_S 동안 매진 화면에 머물다(요청 없음) 나감
+//   상태 확인 503·응답 없음은 같은 간격으로 다시 시도 (에러율에 포함). 403 not_admitted는 업무 응답(별도 카운터)
+//   사용자별 결과는 QREC 줄로 남긴다 (join_seq·admitted_at_ms·대기 시간, 사용자 ID 없음) → s2_queue.py가 공정성·대기 시간 계산
+//
 // 에러율(SLO): 5xx·응답 없음(타임아웃·연결 오류)만 실패로 센다. 409(이미 선점·예매)·402·404는 정상 업무 응답 → 결과별 카운터
 // 로그: 응답 본문·사용자 ID를 출력하지 않는다.
 import http from "k6/http";
@@ -68,12 +74,16 @@ export const cfg = {
   timeout: envDuration("REQ_TIMEOUT", "5s"), // 프론트 fetch 제한과 같음
   expectLockMode: env("EXPECT_LOCK_MODE", ""), // 설정하면 실행 전 /api/version 플래그가 다를 때 중단
   expectCache: env("EXPECT_CACHE_ENABLED", ""),
+  // 대기열: 1 = 켬 기대(서버가 꺼져 있으면 중단), 0 = 끔 기대, 비우면 서버 /api/version 플래그를 따름
+  queue: env("QUEUE", ""),
+  queueMaxWaitS: num("QUEUE_MAX_WAIT_S", 900, 1, 86400), // 이보다 오래 기다리면 포기 (outcome=timeout)
 };
+if (!["", "0", "1"].includes(cfg.queue)) throw new Error(`QUEUE=${cfg.queue}: 0·1 또는 비움`);
 
 // ---------- 지표 ----------
 
 // API별 응답 시간 (요약 JSON에 API별 p95가 남도록 Trend를 따로 둔다. 원시 요청에는 name 태그도 붙음)
-export const APIS = ["concerts", "layout", "seats", "holds", "payments", "bookings"];
+export const APIS = ["concerts", "queue_enter", "queue_status", "layout", "seats", "holds", "payments", "bookings"];
 const T = {};
 for (const a of APIS) T[a] = new Trend(`s2_api_${a}`, true);
 
@@ -85,12 +95,17 @@ export const COUNTERS = [
   "pay_deadline_503", "pay_error", "pay_other",
   "session_booked", "session_gave_up", "session_soldout", "session_abandoned", "session_error",
   "soldout_polls",
+  // 대기열 (QUEUE 켬일 때만 생김)
+  "queue_admitted", "queue_soldout", "queue_timeout", "queue_waiting_polls", "queue_error", "queue_not_in_queue",
+  "seats_not_admitted", "hold_not_admitted", "session_not_admitted",
 ];
 const C = {};
 for (const n of COUNTERS) C[n] = new Counter(`s2_${n}`);
 
 // VU가 처음으로 "빈 좌석 0"을 본 시각 (시작 후 초). 최솟값 = 매진이 처음 관찰된 시점
 const soldoutSeen = new Trend("s2_soldout_seen_s");
+// 대기열: 줄 서기 요청 → admitted 응답까지 (사용자가 느끼는 대기 시간, 상태 확인 간격만큼 거칠다)
+const queueWait = new Trend("s2_queue_wait_s");
 
 // 5xx·응답 없음(status 0)만 http_req_failed에 들어가게 한다 (304·409 등은 정상)
 http.setResponseCallback(http.expectedStatuses({ min: 200, max: 499 }));
@@ -196,6 +211,13 @@ export function setupRun(stages, labels) {
       throw new Error(`node ${node}: cache_enabled=${v.flags.cache_enabled}, 기대 ${cfg.expectCache} → 측정 중단`);
     }
   }
+  // 대기열 켬/끔: web마다 다르면 측정 불가
+  const qs = new Set(Object.values(nodes).map((v) => v.flags.queue_enabled === true));
+  if (qs.size > 1) throw new Error("web마다 queue_enabled가 다르다 → 측정 중단");
+  const queue = qs.has(true);
+  if (cfg.queue !== "" && queue !== (cfg.queue === "1")) {
+    throw new Error(`서버 queue_enabled=${queue}, 기대 QUEUE=${cfg.queue} → 측정 중단`);
+  }
 
   const t0 = Date.now();
   const bounds = [];
@@ -205,12 +227,71 @@ export function setupRun(stages, labels) {
     bounds.push({ stage: i, label: labels[i], target: s.target, start_utc: utc(t), end_utc: utc(end), start_kst: kst(t), end_kst: kst(end) });
     t = end;
   });
-  console.log(`TEST ${cfg.testId} base=${cfg.baseUrl} poll=${cfg.pollMs}ms front=${cfg.frontRatio} (zone ${cfg.frontZone})`);
+  console.log(`TEST ${cfg.testId} base=${cfg.baseUrl} poll=${cfg.pollMs}ms front=${cfg.frontRatio} (zone ${cfg.frontZone}) queue=${queue}`);
   for (const b of bounds) {
     console.log(`STAGE ${cfg.testId} #${b.stage} ${b.label} KST ${b.start_kst}~${b.end_kst} (UTC ${b.start_utc}~${b.end_utc})`);
   }
   console.log(`STAGE ${cfg.testId} 끝난 뒤 최대 30초 정리(gracefulRampDown) 가능`);
-  return { test_id: cfg.testId, t0, t0_utc: utc(t0), stages: bounds, nodes, cfg };
+  return { test_id: cfg.testId, t0, t0_utc: utc(t0), stages: bounds, nodes, cfg, queue };
+}
+
+// ---------- 대기열 ----------
+
+// 사용자별 기록 한 줄 (s2_queue.py가 QREC 줄만 읽음). 사용자 ID·응답 본문은 넣지 않는다
+function qrec(data, rec) {
+  console.log(
+    `QREC test=${cfg.testId} t0_ms=${data.t0} join_seq=${rec.seq ?? "-"} admitted_at_ms=${rec.adm ?? "-"} ` +
+      `wait_ms=${rec.wait ?? "-"} outcome=${rec.outcome} end_ms=${Date.now()}`,
+  );
+}
+
+// 줄 서기 → 상태 확인 반복. 입장하면 true, 매진·포기·오류면 false (결과 카운터는 여기서 센다)
+function waitInQueue(data, user, cid) {
+  const t0 = Date.now();
+  const until = t0 + cfg.queueMaxWaitS * 1000;
+  let seq = null;
+  let pollS = 5;
+  let entered = false;
+  for (;;) {
+    const r = entered
+      ? call("GET", "queue_status", `/api/queue/${cid}/status`, null, user)
+      : call("POST", "queue_enter", `/api/queue/${cid}/enter`, null, user);
+    const b = r.status === 200 ? parse(r) : null;
+    if (b && typeof b.state === "string") {
+      entered = true;
+      if (typeof b.join_seq === "number") seq = b.join_seq;
+      if (typeof b.poll_seconds === "number" && b.poll_seconds > 0) pollS = b.poll_seconds;
+      if (b.state === "admitted") {
+        const wait = Date.now() - t0;
+        queueWait.add(wait / 1000);
+        C.queue_admitted.add(1);
+        qrec(data, { seq, adm: b.admitted_at_ms, wait, outcome: "admitted" });
+        return true;
+      }
+      if (b.state === "soldout") {
+        phase = "soldout";
+        C.queue_soldout.add(1);
+        qrec(data, { seq, outcome: "soldout" });
+        // 매진 화면에 머물다 나감 (4단계 매진 대기 SOLDOUT_WAIT_S와 같은 체류). 대기열 매진은 확정 기준이라
+        // 다시 풀리지 않으므로 요청은 보내지 않는다. 바로 나가면 VU가 곧바로 새 사용자가 되어 목록·줄 서기를 몰아침
+        sleep(cfg.soldoutWaitS);
+        return false;
+      }
+      C.queue_waiting_polls.add(1); // waiting
+    } else if (r.status === 404 && entered) {
+      // 줄에 없음 (서버 키가 지워짐 등) → 다시 줄 선다 (새 순번)
+      C.queue_not_in_queue.add(1);
+      entered = false;
+    } else {
+      C.queue_error.add(1); // 503(fail-closed)·응답 없음: 같은 간격으로 다시 시도, 에러율에 포함
+    }
+    if (Date.now() + pollS * 1000 > until) {
+      C.queue_timeout.add(1);
+      qrec(data, { seq, outcome: "timeout" });
+      return false;
+    }
+    sleep(pollS);
+  }
 }
 
 // ---------- 사용자 1명 ----------
@@ -221,6 +302,7 @@ export function userSession(data) {
   const cid = cfg.concertId;
   let etag = null;
   let status = null;
+  let kicked = false; // 좌석 조회가 403 not_admitted (입장 세션 만료)
 
   const giveUpWithError = () => {
     C.session_error.add(1);
@@ -228,7 +310,10 @@ export function userSession(data) {
   };
 
   function poll() {
-    const r = call("GET", "seats", `/api/concerts/${cid}/seats`, null, etag ? { "If-None-Match": `"${etag}"` } : {});
+    // 대기열 켬: 입장 확인에 사용자 ID가 필요하다. 끔이면 4단계와 같은 요청(헤더 없음)
+    const h = data.queue ? Object.assign({}, user) : {};
+    if (etag) h["If-None-Match"] = `"${etag}"`;
+    const r = call("GET", "seats", `/api/concerts/${cid}/seats`, null, h);
     if (r.status === 304 && status !== null) {
       C.seats_304.add(1);
     } else if (r.status === 200) {
@@ -240,6 +325,9 @@ export function userSession(data) {
       } else {
         C.seats_error.add(1);
       }
+    } else if (r.status === 403) {
+      C.seats_not_admitted.add(1); // 입장 세션 만료 (대기열 켬)
+      kicked = true;
     } else {
       C.seats_error.add(1); // 화면은 이전 상태를 그대로 보여 줌
     }
@@ -255,6 +343,9 @@ export function userSession(data) {
   // 1) 메인: 공연 목록
   if (failed(call("GET", "concerts", "/api/concerts", null, user))) return giveUpWithError();
 
+  // 1-1) 대기열 (서버가 켜져 있을 때만)
+  if (data.queue && !waitInQueue(data, user, cid)) return;
+
   // 2) 좌석 배치도: layout + 상태 폴링
   const lr = call("GET", "layout", `/api/concerts/${cid}/layout`, null, user);
   if (lr.status !== 200) return giveUpWithError();
@@ -265,6 +356,7 @@ export function userSession(data) {
     if (i > 0) sleep(pollS);
     poll();
   }
+  if (kicked) return C.session_not_admitted.add(1);
 
   // 3) 좌석 선택 → 선점
   let hold = null;
@@ -279,6 +371,7 @@ export function userSession(data) {
         sleep(pollS);
         poll();
         C.soldout_polls.add(1);
+        if (kicked) return C.session_not_admitted.add(1);
         if (status !== null) seat = pickSeat(status);
       }
       if (seat === null) {
@@ -306,7 +399,13 @@ export function userSession(data) {
       }
       think(cfg.repickMs);
       poll(); // 프론트도 409 뒤 상태를 다시 받는다
+      if (kicked) return C.session_not_admitted.add(1);
       continue;
+    }
+    if (r.status === 403) {
+      C.hold_not_admitted.add(1);
+      C.session_not_admitted.add(1);
+      return;
     }
     if (failed(r)) {
       C.hold_error.add(1);
@@ -388,6 +487,10 @@ export function summarize(data) {
   if (m.vus_max) lines.push(`VU 최대 ${m.vus_max.values.max}`);
   const counts = COUNTERS.map((n) => [n, m[`s2_${n}`] ? m[`s2_${n}`].values.count : 0]).filter(([, c]) => c > 0);
   lines.push("결과별: " + counts.map(([n, c]) => `${n}=${c}`).join(" "));
+  if (m.s2_queue_wait_s) {
+    const q = m.s2_queue_wait_s.values;
+    lines.push(`대기열 대기(줄 서기→입장, 사용자 측): p50 ${fmt(q.med)}초 p95 ${fmt(q["p(95)"])}초 최대 ${fmt(q.max)}초 (공정성은 s2_queue.py)`);
+  }
   if (m.s2_soldout_seen_s) lines.push(`매진 처음 관찰: 시작 후 ${fmt(m.s2_soldout_seen_s.values.min)}초 (이후 요청은 phase=soldout 태그)`);
   lines.push("SLO 판정 (기록만, k6를 멈추지 않음):");
   for (const [name, metric] of Object.entries(m)) {
@@ -416,6 +519,8 @@ export function buildOptions(stages) {
     // SLO (기획서 1절). abortOnFail 없음 → 미달이어도 끝까지 돈다 (중단은 지시서 4절 기준으로 사람이)
     thresholds: {
       s2_api_seats: ["p(95)<300"],
+      // 대기 상태 확인 (5단계 지시서 4절 ①). QUEUE=1일 때만 (끔 실행의 요약은 4단계와 같게)
+      ...(cfg.queue === "1" ? { s2_api_queue_status: ["p(95)<300"] } : {}),
       s2_api_holds: ["p(95)<500", "p(99)<1000"],
       http_req_failed: ["rate<0.001"],
     },

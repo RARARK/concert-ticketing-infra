@@ -139,6 +139,13 @@ async def sold_seat_ids(engine: AsyncEngine, concert_id: int) -> set[int]:
         return {r.seat_id for r in rows}
 
 
+async def booking_count(engine: AsyncEngine, concert_id: int) -> int:
+    """확정 예매 수 (대기열 매진 판단, 결제 응답 뒤 배경 작업에서만 호출)."""
+    async with engine.connect() as conn:
+        r = await conn.execute(text("SELECT count(*) FROM bookings WHERE concert_id = :cid"), {"cid": concert_id})
+        return int(r.scalar_one())
+
+
 async def is_sold(engine: AsyncEngine, concert_id: int, seat_id: int) -> bool:
     async with engine.connect() as conn:
         v = await conn.scalar(

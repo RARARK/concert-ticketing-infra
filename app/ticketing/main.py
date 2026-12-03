@@ -3,6 +3,7 @@
 - 2번: /healthz, /, /api/version, /metrics, 공연 목록, 좌석 배치, 좌석 상태(압축·ETag·304)
 - 3번: 선점(LOCK_MODE), 선점 취소, 모의 결제·확정(D11 기한, D12 재시도 안전), 예매 내역
 - 4번: 좌석 상태 캐시(CACHE_ENABLED=true: Redis 스냅샷 + 무효화, seatcache.py)
+- 5단계: 대기열(QUEUE_ENABLED=true: queue.py, 지시서 docs/private/stage5-improve-brief.md 3절)
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ from .config import (
     load_settings,
 )
 from .holds import Hold, HoldStore
+from .queue import QueueStatus, QueueStore
 from .seatcache import SeatStatusCache
 from .seats import ZONES, build_status, etag_matches, hold_key, status_etag
 
@@ -167,6 +169,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             decode_responses=True,
         )
         state["holds"] = HoldStore(state["redis"], s.lock_mode, s.hold_ttl_seconds)
+        state["queue"] = QueueStore(state["redis"], s.queue_capacity, s.queue_rate_per_sec, s.queue_session_seconds)
         state["seat_cache"] = SeatStatusCache(
             state["redis"], compute_status, on_result=lambda kind: metrics.SEATS_CACHE.labels(kind).inc()
         )
@@ -198,7 +201,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {
             "version": s.app_version,
             "node": NODE,
-            "flags": {"lock_mode": s.lock_mode, "cache_enabled": s.cache_enabled, "queue_enabled": s.queue_enabled},
+            "flags": {
+                "lock_mode": s.lock_mode,
+                "cache_enabled": s.cache_enabled,
+                "queue_enabled": s.queue_enabled,
+                "queue_capacity": s.queue_capacity,
+                "queue_rate_per_sec": s.queue_rate_per_sec,
+                "queue_session_seconds": s.queue_session_seconds,
+                "queue_poll_seconds": s.queue_poll_seconds,
+                "hold_ttl_seconds": s.hold_ttl_seconds,
+            },
         }
 
     @app.get("/healthz")
@@ -262,6 +274,63 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             headers={"Cache-Control": "public, max-age=3600"},
         )
 
+    async def not_admitted(concert_id: int, user: str | None, route: str) -> JSONResponse | None:
+        """대기열 입장 확인 (결정 2: 좌석 상태·선점만). 입장했으면 None, 아니면 403.
+        Redis 오류는 503 (fail-closed, 결정 8). QUEUE_ENABLED=false면 확인하지 않는다."""
+        if not state["settings"].queue_enabled:
+            return None
+        if user is not None:
+            async with dependency("redis"):
+                if await state["queue"].is_admitted(concert_id, user):
+                    return None
+        metrics.QUEUE_NOT_ADMITTED.labels(route).inc()
+        return JSONResponse({"detail": "not admitted", "reason": "not_admitted"}, status_code=403)
+
+    def queue_response(st: QueueStatus) -> JSONResponse:
+        metrics.QUEUE_WAITING.set(st.waiting)
+        metrics.QUEUE_ACTIVE.set(st.active)
+        if st.admitted_wait_ms:
+            metrics.QUEUE_ADMITTED.inc(len(st.admitted_wait_ms))
+            for w in st.admitted_wait_ms:
+                metrics.QUEUE_WAIT.observe(w / 1000)
+        if st.state == "none":
+            # 줄에 없음 (줄 서지 않았거나 입장 세션 만료) → 다시 줄 서기
+            return JSONResponse({"detail": "not in queue", "reason": "not_in_queue"}, status_code=404)
+        return JSONResponse(st.body(state["settings"].queue_poll_seconds))
+
+    def queue_disabled_body() -> JSONResponse:
+        # 대기열 꺼짐: 바로 입장한 것으로 답한다 (Redis 호출 없음)
+        return JSONResponse(
+            {
+                "state": "admitted",
+                "position": None,
+                "join_seq": None,
+                "admitted_at_ms": None,
+                "poll_seconds": state["settings"].queue_poll_seconds,
+                "queue_enabled": False,
+            }
+        )
+
+    @app.post("/api/queue/{concert_id}/enter")
+    async def queue_enter(concert_id: int, user: str = Depends(require_user)) -> JSONResponse:
+        if await get_layout(concert_id) is None:
+            return not_found()
+        if not state["settings"].queue_enabled:
+            return queue_disabled_body()
+        async with dependency("redis"):
+            st = await state["queue"].enter(concert_id, user)
+        return queue_response(st)
+
+    @app.get("/api/queue/{concert_id}/status")
+    async def queue_status(concert_id: int, user: str = Depends(require_user)) -> JSONResponse:
+        if await get_layout(concert_id) is None:
+            return not_found()
+        if not state["settings"].queue_enabled:
+            return queue_disabled_body()
+        async with dependency("redis"):
+            st = await state["queue"].status(concert_id, user)
+        return queue_response(st)
+
     async def compute_status(concert_id: int) -> tuple[str, str]:
         """DB 예매 좌석 + Redis 선점 키 MGET → (etag, 상태 문자열). 공연이 있는지는 호출 전에 확인한다."""
         entry = await get_layout(concert_id)
@@ -277,6 +346,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         entry = await get_layout(concert_id)
         if entry is None:
             return not_found()
+        denied = await not_admitted(concert_id, user_id_from(request), "seats")
+        if denied is not None:
+            return denied
 
         if state["settings"].cache_enabled:
             # 개선 후: Redis 스냅샷 (seatcache.py)
@@ -318,6 +390,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             log.warning("hold_release_failed error=%s", type(e).__name__)
         await on_seat_change(hold.concert_id)
 
+    async def after_booked(hold: Hold) -> None:
+        """확정 성공 뒤 배경 작업: 선점 정리 + (대기열 켬) 퇴장·매진 판단.
+        결제 응답·결제 기한(2.5초) 밖에서 실행한다. 실패해도 확정에는 영향 없음
+        (퇴장 실패 → 세션 만료로 빠짐, 매진 표시 실패 → 다음 확정 때 다시 판단)."""
+        await release_after_booking(hold)
+        if not state["settings"].queue_enabled:
+            return
+        try:
+            await state["queue"].leave(hold.concert_id, hold.user_id)
+            entry = await get_layout(hold.concert_id)
+            if entry is not None and await db.booking_count(state["engine"], hold.concert_id) >= len(entry["seat_ids"]):
+                await state["queue"].mark_soldout(hold.concert_id)
+        except (DependencyUnavailable, RedisError, SQLAlchemyError, OSError, TimeoutError) as e:
+            log.warning("queue_after_booking_failed error=%s", type(e).__name__)
+
     @app.post("/api/holds")
     async def create_hold(req: HoldRequest, user: str = Depends(require_user)) -> JSONResponse:
         s: Settings = state["settings"]
@@ -326,6 +413,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return not_found()
         if req.seat_id not in entry["seat_set"]:
             return JSONResponse({"detail": "seat not found"}, status_code=404)
+        denied = await not_admitted(req.concert_id, user, "holds")
+        if denied is not None:
+            return denied
 
         async with dependency("db"):
             sold = await db.is_sold(state["engine"], req.concert_id, req.seat_id)
@@ -412,7 +502,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         # 4. 성공: hold 키 삭제·좌석 상태 갱신은 응답 뒤 배경에서 (기한 밖, 실패해도 확정에 영향 없음)
         metrics.PAYMENTS.labels(mode, "success").inc()
-        background(release_after_booking(hold))
+        background(after_booked(hold))
         return JSONResponse({"booking_id": booking_id}, status_code=201)
 
     @app.post("/api/payments")

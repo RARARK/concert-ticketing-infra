@@ -36,9 +36,10 @@ from datetime import datetime, timedelta, timezone
 SLIM_HEADER = ["ts_ms", "name", "phase", "status", "dur_ms"]
 KST = timezone(timedelta(hours=9))
 # SLO (기획서 1절): API별 p95·p99 한도(ms)와 에러율 한도
-SLO = {"seats": {"p95": 300}, "holds": {"p95": 500, "p99": 1000}}
+# 대기 상태 확인(queue_status) p95 < 300ms는 5단계 지시서 4절 ① (좌석 조회 p95와 따로 판정, 5xx는 ALL 오류율에 포함)
+SLO = {"seats": {"p95": 300}, "holds": {"p95": 500, "p99": 1000}, "queue_status": {"p95": 300}}
 ERROR_RATE_SLO = 0.001
-API_ORDER = ["ALL", "concerts", "layout", "seats", "holds", "payments", "bookings"]
+API_ORDER = ["ALL", "concerts", "queue_enter", "queue_status", "layout", "seats", "holds", "payments", "bookings"]
 
 
 def open_text(path: str, mode: str):
@@ -234,7 +235,8 @@ def cmd_report(args) -> None:
               f"{r['count']} | {f1(r['rps'])} | {f1(r['p50'])} | {f1(r['p95'])} | {f1(r['p99'])} | {f1(r['max'])} | "
               f"{r['err_5xx']} | {r['err_none']} | {r['err_rate'] * 100:.3f}% | {r['slo']} |")
     print()
-    print("- SLO: seats p95 < 300ms, holds p95 < 500ms·p99 < 1s, 오류율(5xx·응답 없음) < 0.1% (기획서 1절). ✓ 충족 / ✗ 미달")
+    print("- SLO: seats p95 < 300ms, holds p95 < 500ms·p99 < 1s, 오류율(5xx·응답 없음) < 0.1% (기획서 1절), "
+          "queue_status p95 < 300ms (5단계 지시서 4절). ✓ 충족 / ✗ 미달")
     print("- ramp 단계는 VU가 변하는 중이라 판정은 hold 단계 기준. phase=soldout은 매진 뒤 요청")
     if args.json:
         with open(args.json, "w", encoding="utf-8") as f:

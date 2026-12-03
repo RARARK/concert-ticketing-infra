@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 
-from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Counter, Histogram, generate_latest
+from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Counter, Gauge, Histogram, generate_latest
 
 REQUESTS = Counter(
     "ticketing_http_requests_total",
@@ -56,6 +56,26 @@ BOOKING_UNIQUE_VIOLATIONS = Counter(
     "ticketing_booking_unique_violations_total",
     "예매 확정 INSERT가 (concert_id, seat_id) 유니크 제약에 걸린 수 (다른 사람이 먼저 확정)",
     ["lock_mode"],
+)
+
+# 대기열 (5단계 지시서 3-4). waiting·active는 Redis 전체 값이라 web마다 같다 → Grafana에서 max로 본다.
+# 다중 프로세스 모드에서는 마지막으로 쓴 값(mostrecent). 대기열 상태 확인·줄 서기 때 갱신
+QUEUE_WAITING = Gauge(
+    "ticketing_queue_waiting", "대기 중인 사용자 수 (마지막 상태 확인 시점)", multiprocess_mode="mostrecent"
+)
+QUEUE_ACTIVE = Gauge(
+    "ticketing_queue_active", "입장한 사용자 수 (마지막 상태 확인 시점)", multiprocess_mode="mostrecent"
+)
+QUEUE_ADMITTED = Counter("ticketing_queue_admitted_total", "대기열에서 입장시킨 사용자 수")
+QUEUE_WAIT = Histogram(
+    "ticketing_queue_wait_seconds",
+    "줄 선 시각 → 입장 시각 (둘 다 Redis TIME)",
+    buckets=(1, 2, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 450, 600),
+)
+QUEUE_NOT_ADMITTED = Counter(
+    "ticketing_queue_not_admitted_total",
+    "입장하지 않은 사용자의 좌석 조회·선점 요청에 403 not_admitted를 돌려준 수",
+    ["route"],
 )
 
 

@@ -98,12 +98,19 @@ class Settings:
     db_pool_size: int
     trusted_proxies: tuple = field(default=())
     request_log: bool = True
+    # 대기열 (5단계 지시서 3-4, 결정 3). QUEUE_ENABLED=false면 쓰지 않는다
+    queue_capacity: int = 200
+    queue_rate_per_sec: int = 10
+    queue_session_seconds: int = 600
+    queue_poll_seconds: int = 5
 
     def summary(self) -> str:
         """시작 로그 한 줄. 연결 문자열은 넣지 않는다 (지시서 3-1)."""
         return (
             f"version={self.app_version} lock_mode={self.lock_mode} cache_enabled={self.cache_enabled} "
-            f"queue_enabled={self.queue_enabled} hold_ttl_seconds={self.hold_ttl_seconds} "
+            f"queue_enabled={self.queue_enabled} queue_capacity={self.queue_capacity} "
+            f"queue_rate_per_sec={self.queue_rate_per_sec} queue_session_seconds={self.queue_session_seconds} "
+            f"queue_poll_seconds={self.queue_poll_seconds} hold_ttl_seconds={self.hold_ttl_seconds} "
             f"payment_delay_ms={self.payment_delay_ms} payment_fail_rate={self.payment_fail_rate} "
             f"db_pool_size={self.db_pool_size} trusted_proxies={','.join(str(n) for n in self.trusted_proxies)} "
             f"request_log={self.request_log} connect_timeout={CONNECT_TIMEOUT_SECONDS} "
@@ -140,4 +147,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         db_pool_size=_int(env, "DB_POOL_SIZE", 5, 1),
         trusted_proxies=parse_trusted_proxies(env.get("TRUSTED_PROXIES", "127.0.0.1/32")),
         request_log=_bool(env, "REQUEST_LOG", True),
+        queue_capacity=_int(env, "QUEUE_CAPACITY", 200, 1),
+        queue_rate_per_sec=_int(env, "QUEUE_RATE_PER_SEC", 10, 1),
+        queue_session_seconds=_int(env, "QUEUE_SESSION_SECONDS", 600, 1),
+        queue_poll_seconds=_int(env, "QUEUE_POLL_SECONDS", 5, 1),
     )

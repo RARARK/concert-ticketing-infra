@@ -93,6 +93,11 @@ def test_version_flags(client):
         "lock_mode": "redis",
         "cache_enabled": True,
         "queue_enabled": False,
+        "queue_capacity": 200,
+        "queue_rate_per_sec": 10,
+        "queue_session_seconds": 600,
+        "queue_poll_seconds": 5,
+        "hold_ttl_seconds": 300,
     }
 
 

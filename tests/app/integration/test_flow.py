@@ -22,7 +22,11 @@ from apiclient import call, free_seats, new_user, seat_status  # noqa: E402
 
 BASE = os.environ.get("BASE_URL", "")
 pytestmark = pytest.mark.skipif(not BASE, reason="BASE_URL 없음 (로컬 Compose 통합 테스트)")
-DEFAULT_MODE = not any(os.environ.get(k) for k in ("EXPECT_HOLD_TTL", "EXPECT_PAYMENT_FAIL", "EXPECT_DEADLINE"))
+# 대기열 켬(EXPECT_QUEUE*)이면 좌석 조회·선점에 입장이 필요해 기본 테스트는 건너뛴다 (test_queue_flow.py)
+DEFAULT_MODE = not any(
+    os.environ.get(k)
+    for k in ("EXPECT_HOLD_TTL", "EXPECT_PAYMENT_FAIL", "EXPECT_DEADLINE", "EXPECT_QUEUE", "EXPECT_QUEUE_SOLDOUT")
+)
 default_only = pytest.mark.skipif(not DEFAULT_MODE, reason="기본 설정 전용")
 
 
