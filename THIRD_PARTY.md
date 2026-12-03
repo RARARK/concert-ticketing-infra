@@ -104,4 +104,4 @@ FastAPI·Uvicorn·Gunicorn·uvicorn-worker·pytest·httpx2는 1단계 Spike와 �
 | @vitejs/plugin-react (빌드) | 6.3.1 | MIT | https://github.com/vitejs/vite-plugin-react | JSX 변환 |
 | TypeScript (빌드) | 7.0.2 | Apache-2.0 | https://github.com/microsoft/typescript-go | 타입 검사 |
 | @types/react, @types/react-dom (빌드) | 19.3.3 / 19.3.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | 타입 정의 |
-| Playwright for Python (이미지, 로컬 검증 전용) | mcr.microsoft.com/playwright/python:v1.65.3-noble, playwright==1.65.3 | Apache-2.0 | https://github.com/microsoft/playwright-python | 브라우저 흐름 확인·화면 캡처 (`tests/app/e2e/capture.py`), 배포물에 포함 안 됨 |
+| Playwright for Python (이미지, 로컬 검증 전용) | mcr.microsoft.com/playwright/python:v1.65.3-noble, playwright==1.65.3 | Apache-2.0 | https://github.com/microsoft/playwright-python | 브라우저 흐름 확인·화면 캡처 (`tests/app/e2e/capture.py`, VM 배포 캡처 `tools/capture_screens.py`), 배포물에 포함 안 됨 |
