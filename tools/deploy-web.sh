@@ -14,6 +14,8 @@
 #   tools/deploy-web.sh check
 #       web별 실행 중 이미지·플래그와 app-image.auto.tfvars를 비교한다. 다르면 종료 코드 1
 #
+# 환경변수 PROBE_PATH: probe 경로 (기본 /api/version. 프론트를 켜면 /는 HTML이라 응답한 web을 알 수 없다.
+#   /api/version이 없는 자리표시자 앱(spike)은 PROBE_PATH=/)
 # 롤백 = 이전 태그로 deploy를 다시 실행 (10주차 원칙).
 # 교체 중 그 web의 요청은 그 web의 HAProxy가 backup(다른 web 앱)으로 넘긴다. 헬스체크만으로는 교체 순간(약 2초)을
 # 못 잡아 실패·지연이 났으므로(s2-deploy-1) 교체 전에 local을 drain한다 (deploy-web-remote.sh, 결정 J) → --probe로 실측.
@@ -26,6 +28,8 @@ tfvars="$CT_REPO/terraform/app-image.auto.tfvars"
 results="$here/results"
 mkdir -p "$results"
 
+probe_path="${PROBE_PATH:-/api/version}"
+[[ "$probe_path" =~ ^/[A-Za-z0-9/_.-]*$ ]] || { echo "deploy-web: PROBE_PATH 형식 오류" >&2; exit 2; }
 image_re='^ghcr\.io/[a-z0-9_.-]+/[a-z0-9_.-]+:[A-Za-z0-9_.-]+$'
 
 die() { echo "deploy-web: $*" >&2; exit 2; }
@@ -41,8 +45,8 @@ probe_start() {
   ct_ssh loadgen "chmod +x ~/probe.sh; mkdir -p ~/results; test ! -e ~/results/$probe_name.csv" \
     || die "loadgen에 이미 결과가 있다: ~/results/$probe_name.csv"
   # 최대 15분. 배포가 끝나면 종료시킨다
-  ct_ssh loadgen "nohup ~/probe.sh http://$CT_LB_IP/ ~/results/$probe_name.csv 900 500 2 < /dev/null > ~/results/$probe_name.probe.log 2>&1 & echo \$! > ~/results/$probe_name.pid"
-  echo "[probe] 시작: $probe_name (0.5초 간격, LB /). 기준 구간 10초"
+  ct_ssh loadgen "nohup ~/probe.sh http://$CT_LB_IP$probe_path ~/results/$probe_name.csv 900 500 2 < /dev/null > ~/results/$probe_name.probe.log 2>&1 & echo \$! > ~/results/$probe_name.pid"
+  echo "[probe] 시작: $probe_name (0.5초 간격, LB $probe_path). 기준 구간 10초"
   sleep 10
 }
 probe_stop() {

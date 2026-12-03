@@ -6,15 +6,23 @@
 # 예:   ./measure_rebuild.sh e2-1 spike-0.2.0-7f53f9b
 #       (기대 버전 = 앱 GET /의 version = app_image 태그. 1단계 Spike는 CT_TF_DIR=terraform/spike, spike.tfplan)
 # 환경변수: PROBE_PATH (기본 /. 프론트를 켠 구성에서는 /api/version)
+#           DATA_PATH  (기본 /api/concerts/1/seats = DB·Redis를 쓰는 경로. none이면 끔 — 자리표시자 앱)
+#           DATA_STREAK 데이터 경로 준비로 볼 연속 200 횟수 (기본 10)
 #
 # 기록 (Windows 시계, epoch ms):
 #   t0             apply 시작
 #   t_apply_done   apply 종료 (Terraform 명령 기준)
 #   t_first_ok     LB로 보낸 요청이 처음 HTTP 200
 #   t_all_ready    web 전체가 기대 버전으로 한 번 이상 응답 (모든 백엔드 준비 완료)
+#   t_first_data_ok  DATA_PATH가 LB로 처음 200 (DB·Redis까지 동작)
+#   t_data_ready     DATA_PATH 연속 DATA_STREAK회 200이 시작된 시각 = 데이터 경로 준비 (RTO는 이 값으로 보고)
+#                    좌석 응답에는 node가 없어 web별로 못 가른다. 가상 라우터 LB가 web을 번갈아 고르고
+#                    DB가 준비 안 된 web은 503을 주므로, 연속 성공이면 모든 web이 준비된 것으로 본다
+#                    (한 바퀴 = 버전 1 + 데이터 2회. 연속 10회 ≈ 5바퀴 ≈ 5초 이상 → web마다 데이터 요청 여러 번)
+#   (2026-12-03 추가: e2-2에서 /api/version 최초 성공이 DB 스키마 준비보다 2.6초 일렀음)
 # 결과: results/<이름>.rebuild.txt, results/<이름>.apply.log (apiKey/signature 가림),
 #       전체 준비 후 VM별 구간표 tools/results/<이름>.timestamps.table.txt (기준 = t0)
-# 2단계 변경 (2026-12-03): 루트 terraform/, output private_ips의 web-* 개수, 구간표 자동 수집
+# 2단계 변경 (2026-12-03): DATA_PATH(데이터 경로 준비 시각) 추가. 루트 terraform/, output private_ips의 web-* 개수, 구간표 자동 수집
 set -uo pipefail
 
 name="${1:?결과 이름}"
@@ -23,6 +31,10 @@ plan="${3:-stage2.tfplan}"
 max_wait_s="${4:-900}"
 probe_path="${PROBE_PATH:-/}"
 [[ "$probe_path" =~ ^/[A-Za-z0-9/_.-]*$ ]] || { echo "PROBE_PATH 형식 오류" >&2; exit 2; }
+data_path="${DATA_PATH:-/api/concerts/1/seats}"
+[ "$data_path" = none ] || [[ "$data_path" =~ ^/[A-Za-z0-9/_.-]*$ ]] || { echo "DATA_PATH 형식 오류" >&2; exit 2; }
+data_streak="${DATA_STREAK:-10}"
+[[ "$data_streak" =~ ^[1-9][0-9]?$ ]] || { echo "DATA_STREAK는 1~99" >&2; exit 2; }
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/../../tools/ct-env.sh"
 wsl_dir="$CT_WSL_REPO/$CT_TF_DIR"
@@ -58,6 +70,8 @@ web_count=$(wc -w <<< "$CT_WEBS")
 echo "[$name] 새 LB IP 확인, web ${web_count}대. 1초 간격으로 http://<lb>$probe_path 확인"
 
 t_first_ok=""; t_all_ready=""; declare -A seen=()
+t_first_data_ok=""; t_data_ready=""; streak=0; streak_start=""
+[ "$data_path" = none ] && t_data_ready=skip
 deadline=$(( t_apply_done + max_wait_s * 1000 ))
 while [ "$(now_ms)" -lt "$deadline" ]; do
   body=$(curl.exe -s -m 2 "http://$lb_ip$probe_path" 2>/dev/null || true)
@@ -69,8 +83,24 @@ while [ "$(now_ms)" -lt "$deadline" ]; do
     if [ "$ver" = "$want_version" ] && [ -z "${seen[$node]:-}" ]; then
       seen[$node]=$ts; echo "[$name] $node 준비: +$(( (ts - t0) / 1000 ))s"
     fi
-    if [ "${#seen[@]}" -ge "$web_count" ]; then t_all_ready=$ts; break; fi
+    if [ -z "$t_all_ready" ] && [ "${#seen[@]}" -ge "$web_count" ]; then t_all_ready=$ts; echo "[$name] 모든 web 준비: +$(( (ts - t0) / 1000 ))s"; fi
   fi
+  # 한 바퀴에 요청을 홀수(버전 1 + 데이터 2)로 보낸다: 가상 라우터 LB가 요청마다 web을 번갈아 고르면
+  # 짝수일 때 버전 확인과 데이터 확인이 늘 서로 다른 한 web으로만 간다 (2026-12-03 시험 실행에서 확인)
+  for _ in 1 2; do
+    [ -n "$t_data_ready" ] && break
+    code=$(curl.exe -s -o /dev/null -w '%{http_code}' -m 2 "http://$lb_ip$data_path" 2>/dev/null || true)
+    tsd=$(now_ms)
+    if [ "$code" = 200 ]; then
+      [ -z "$t_first_data_ok" ] && { t_first_data_ok=$tsd; echo "[$name] 데이터 경로 최초 200: +$(( (tsd - t0) / 1000 ))s"; }
+      [ "$streak" -eq 0 ] && streak_start=$tsd
+      streak=$((streak + 1))
+      [ "$streak" -ge "$data_streak" ] && { t_data_ready=$streak_start; echo "[$name] 데이터 경로 준비(연속 ${data_streak}회 시작): +$(( (streak_start - t0) / 1000 ))s"; }
+    else
+      streak=0
+    fi
+  done
+  [ -n "$t_all_ready" ] && [ -n "$t_data_ready" ] && break
   sleep 1
 done
 
@@ -84,6 +114,16 @@ done
   if [ -n "$t_all_ready" ]; then
     echo "t_all_ready=$t_all_ready all_ready_s=$(python -c "print(round(($t_all_ready-$t0)/1000,1))") after_apply_s=$(python -c "print(round(($t_all_ready-$t_apply_done)/1000,1))")"
   else echo "t_all_ready= (시간 내 전체 준비 안 됨, 확인된 노드 ${#seen[@]}/$web_count)"; fi
+  if [ "$t_data_ready" = skip ]; then echo "data_path=none (측정 안 함)"
+  else
+    echo "data_path=$data_path data_streak=$data_streak"
+    if [ -n "$t_first_data_ok" ]; then
+      echo "t_first_data_ok=$t_first_data_ok first_data_ok_s=$(python -c "print(round(($t_first_data_ok-$t0)/1000,1))") after_apply_s=$(python -c "print(round(($t_first_data_ok-$t_apply_done)/1000,1))")"
+    else echo "t_first_data_ok= (시간 내 200 없음)"; fi
+    if [ -n "$t_data_ready" ]; then
+      echo "t_data_ready=$t_data_ready data_ready_s=$(python -c "print(round(($t_data_ready-$t0)/1000,1))") after_apply_s=$(python -c "print(round(($t_data_ready-$t_apply_done)/1000,1))")"
+    else echo "t_data_ready= (시간 내 연속 ${data_streak}회 없음)"; fi
+  fi
 } | tee "$out/$name.rebuild.txt"
 
 if [ -n "$t_all_ready" ]; then
