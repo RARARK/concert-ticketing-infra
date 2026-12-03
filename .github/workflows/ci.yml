@@ -63,6 +63,10 @@ jobs:
           directory: terraform
           framework: terraform
           external_checks_dirs: terraform/policies
+          # tfvars가 없으면 Checkov가 모듈에 넘긴 변수(edge의 var.vpn_cidr)를 기본값으로도 해석하지 못해
+          # CKV_DKU_4가 "해석 불가 = FAILED"로 떨어진다 (로컬은 gitignore된 terraform.tfvars가 있어 통과했음).
+          # 가짜 값만 있는 예시 파일을 넘겨 기본값 해석을 켠다. 정책 자체(해석 불가 FAILED)는 그대로 둔다.
+          var_file: terraform/terraform.tfvars.example
           output_format: cli
 
   checkov-policies:
