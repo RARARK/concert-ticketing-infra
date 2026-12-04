@@ -56,8 +56,11 @@ FastAPI 의존성(Starlette, Pydantic 등)은 `terraform/spike/app/requirements.
 | Prometheus (이미지) | prom/prometheus:v3.16.0 | Apache-2.0 | https://github.com/prometheus/prometheus | 지표 수집 |
 | Grafana (이미지) | grafana/grafana:13.3.2 | AGPL-3.0 | https://github.com/grafana/grafana | 지표 시각화 (수정·배포 없이 실행만 함) |
 | Prometheus node_exporter (Ubuntu `prometheus-node-exporter` 패키지) | Ubuntu 24.04 저장소 버전 (설치 후 기록) | Apache-2.0 | https://packages.ubuntu.com/noble/prometheus-node-exporter | 노드 지표 |
-| Redis (Ubuntu `redis-server` 패키지) | 7.0.x (설치 후 기록) | BSD-3-Clause | https://packages.ubuntu.com/noble/redis-server | 2A 단일 구성 |
-| PostgreSQL (Ubuntu `postgresql-16` 패키지) | 16.x (설치 후 기록) | PostgreSQL License | https://packages.ubuntu.com/noble/postgresql-16 | 2A 단일 구성 |
+| Redis (Ubuntu `redis-server` 패키지) | 7.0.x (설치 후 기록) | BSD-3-Clause | https://packages.ubuntu.com/noble/redis-server | 2A 단일 구성, 5B 복제 (redis-1·redis-2) |
+| PostgreSQL (Ubuntu `postgresql-16` 패키지) | 16.x (설치 후 기록) | PostgreSQL License | https://packages.ubuntu.com/noble/postgresql-16 | 2A 단일 구성, 5B 스트리밍 복제·pg_dump 백업 (db-1·db-2) |
+| Redis Sentinel (Ubuntu `redis-sentinel` 패키지) | 7.0.x (Ubuntu 24.04 `5:7.0.15-1ubuntu0.24.04.5`, 2026-12-05 컨테이너 확인. 설치 후 기록) | BSD-3-Clause | https://packages.ubuntu.com/noble/redis-sentinel | 5B Redis 자동 페일오버 (redis-1·redis-2·web-1) |
+| redis_exporter (이미지) | oliver006/redis_exporter:v1.99.0 | MIT | https://github.com/oliver006/redis_exporter | 5B Redis 지표 (monitoring VM 컨테이너) |
+| postgres_exporter (이미지) | prometheuscommunity/postgres-exporter:v0.21.1 | Apache-2.0 | https://github.com/prometheus-community/postgres_exporter | 5B PostgreSQL 지표 (monitoring VM 컨테이너) |
 
 ### 로컬 검사 도구 (2단계 추가)
 
@@ -66,7 +69,10 @@ FastAPI 의존성(Starlette, Pydantic 등)은 `terraform/spike/app/requirements.
 | ShellCheck (이미지) | koalaman/shellcheck:v0.10.0 | GPL-3.0 | https://github.com/koalaman/shellcheck | 렌더링된 프로비저닝 스크립트 검사 (실행만 함) |
 | actionlint (이미지) | rhysd/actionlint:1.7.7 | MIT | https://github.com/rhysd/actionlint | 워크플로 검사 |
 | crane (go-containerregistry, 컨테이너 실행) | 버전 미기록 | Apache-2.0 | https://github.com/google/go-containerregistry | 2단계 GHCR 이미지 익명 pull 확인 1회 (로그인 없이 pull·digest 대조). 저장소 코드에서는 쓰지 않음 |
-| Redis (이미지) | redis:7.0.15 | BSD-3-Clause | https://hub.docker.com/_/redis | 렌더링된 Redis 설정 로컬 동작 확인 |
+| Redis (이미지) | redis:7.0.15 | BSD-3-Clause | https://hub.docker.com/_/redis | 렌더링된 Redis 설정 로컬 동작 확인, 5B redis_exporter 지표 이름 확인 |
+| Ubuntu (이미지) | ubuntu:24.04 | 이미지 안 패키지별 | https://hub.docker.com/_/ubuntu | 5B 로컬 확인: `redis-server`·`redis-sentinel`·`postgresql-16` 패키지 구성(Sentinel 페일오버·CONFIG REWRITE, pg_basebackup·백업 스크립트) 시험. 저장소 코드에서는 쓰지 않음 |
+| PostgreSQL (이미지) | postgres:16 | PostgreSQL License | https://hub.docker.com/_/postgres | 5B 로컬 확인: postgres_exporter 지표 이름 확인. 저장소 코드에서는 쓰지 않음 |
+| curl (이미지) | curlimages/curl:8.11.1 | curl License | https://github.com/curl/docker | 5B 로컬 확인: exporter `/metrics` 조회. 저장소 코드에서는 쓰지 않음 |
 
 (이후 추가 예정: FastAPI, Uvicorn, Gunicorn, SQLAlchemy, React, Vite, Nginx, HAProxy, keepalived, k6, Prometheus, Grafana, exporters, Trivy 등)
 

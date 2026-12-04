@@ -35,6 +35,8 @@ def check(name, user_data, script):
     for path, f in files.items():
         if path.endswith((".yml", ".yaml")):
             yaml.safe_load(f["content"])
+        if path.endswith(".sh") and path != "/usr/local/sbin/provision.sh":
+            bash_n(f"{name}{path}", f["content"])
     secret_files = sorted(p for p, f in files.items() if "FAKE-" in f["content"])
     for p in secret_files:
         assert files[p]["permissions"] == "0600", f"{name}: 비밀번호 파일 {p} 권한이 0600이 아님"
@@ -42,6 +44,53 @@ def check(name, user_data, script):
     b64 = len(base64.b64encode(user_data.encode()))
     print(f"ok  {name:12s} {raw:6d} B (base64 {b64:6d} B)  write_files {len(files):2d}  비밀번호 파일 {secret_files or '-'}")
     return doc
+
+
+def file_of(doc, path):
+    return next((f["content"] for f in doc["write_files"] if f["path"] == path), None)
+
+
+def check_5b(docs):
+    """5B 구성 일관성: Sentinel 3곳·같은 마스터, 앱 env의 Sentinel 목록, db-2 백업·pgpass. 복제본을 끈 구성이면 없어야 한다."""
+    replicas = "redis-2" in docs
+    sentinel_hosts = sorted(n for n, d in docs.items() if file_of(d, "/etc/provision/sentinel.conf"))
+    if not replicas:
+        assert not sentinel_hosts, f"복제본 끔인데 Sentinel 설정이 있음: {sentinel_hosts}"
+        assert "db-2" not in docs, "redis 복제본만 끈 구성은 검사하지 않음 (REPLICAS는 둘을 같이 바꾼다)"
+        print("    5B: 복제본 끔 → Sentinel·db-2 없음 확인")
+        return
+    assert sentinel_hosts == ["redis-1", "redis-2", "web-1"], f"Sentinel 위치: {sentinel_hosts}"
+    monitors = set()
+    for n in sentinel_hosts:
+        conf = file_of(docs[n], "/etc/provision/sentinel.conf")
+        m = re.search(r"^sentinel monitor (\S+) (\S+) 6379 2$", conf, re.M)
+        assert m, f"{n}: sentinel monitor 줄 (quorum 2) 없음"
+        monitors.add(m.groups())
+        ann = re.search(r"^sentinel announce-ip (\S+)$", conf, re.M).group(1)
+        assert re.search(rf"^bind 127\.0\.0\.1 {re.escape(ann)}$", conf, re.M), f"{n}: bind와 announce-ip 불일치"
+        assert "requirepass FAKE-redis_sentinel-PASSWORD" in conf, f"{n}: Sentinel 비밀번호"
+        assert "sentinel auth-pass mymaster FAKE-redis-PASSWORD" in conf, f"{n}: auth-pass"
+    assert len(monitors) == 1, f"Sentinel마다 마스터가 다름: {monitors}"
+    sentinels = None
+    for n, d in docs.items():
+        if n.startswith("web-"):
+            env = file_of(d, "/etc/concert/app.env")
+            s = re.search(r"^REDIS_SENTINELS=(\S+)$", env, re.M)
+            assert s and len(s.group(1).split(",")) == 3, f"{n}: REDIS_SENTINELS 3개 아님"
+            sentinels = sentinels or s.group(1)
+            assert s.group(1) == sentinels, f"{n}: web마다 Sentinel 목록이 다름"
+            for k in ("REDIS_SENTINEL_MASTER=mymaster", "QUEUE_ENABLED=true", "HOLD_TTL_SECONDS=300",
+                      "QUEUE_SESSION_SECONDS=600"):
+                assert re.search(rf"^{k}$", env, re.M), f"{n}: app.env에 {k} 없음"
+    assert "replicaof " in file_of(docs["redis-2"], "/usr/local/sbin/provision.sh"), "redis-2 provision에 replicaof 없음"
+    assert "replicaof " not in file_of(docs["redis-1"], "/usr/local/sbin/provision.sh"), "redis-1에 replicaof"
+    assert "replicaof" not in file_of(docs["redis-2"], "/etc/redis/concert.conf"), "replicaof가 include 파일에 있음"
+    d2 = docs["db-2"]
+    for p in ("/etc/provision/pgpass", "/usr/local/sbin/pg-backup.sh", "/etc/provision/concert-backup.cron"):
+        assert file_of(d2, p), f"db-2: {p} 없음"
+    assert file_of(docs["db-1"], "/etc/provision/pg-hba-concert.conf") == file_of(d2, "/etc/provision/pg-hba-concert.conf"), \
+        "db-1·db-2 pg_hba가 다름"
+    print(f"    5B: Sentinel {sentinel_hosts} 마스터 {monitors.pop()[1]}, 앱 REDIS_SENTINELS={sentinels}")
 
 
 def dump(out_dir, name, user_data):
@@ -57,14 +106,16 @@ def main(plan_path, lib_path, out_dir=None):
     lib = open(lib_path, encoding="utf-8").read()
     bash_n("lib.sh", lib)
     docs = {}
-    for i, w in enumerate(rendered["web"]):
-        docs[f"web-{i + 1}"] = check(f"web-{i + 1}", w["user_data"], w["script"])
-        if out_dir:
-            dump(out_dir, f"web-{i + 1}", w["user_data"])
-    for role in ("redis", "db", "monitoring", "loadgen"):
-        docs[role] = check(role, rendered[role]["user_data"], rendered[role]["script"])
-        if out_dir:
-            dump(out_dir, role, rendered[role]["user_data"])
+    # 역할 → VM 이름 (db_replica의 첫 번째 = db-2)
+    names = {"web": "web-{}", "redis": "redis-{}", "db": "db-{}", "db_replica": "db-{}",
+             "monitoring": "monitoring", "loadgen": "loadgen"}
+    for role, fmt in names.items():
+        for i, r in enumerate(rendered[role]):
+            name = fmt.format(i + 2 if role == "db_replica" else i + 1)
+            docs[name] = check(name, r["user_data"], r["script"])
+            if out_dir:
+                dump(out_dir, name, r["user_data"])
+    check_5b(docs)
     # 사람 확인용 요약: ufw 규칙
     for name, doc in docs.items():
         rules = next(f["content"] for f in doc["write_files"] if f["path"] == "/etc/provision/ufw.rules")

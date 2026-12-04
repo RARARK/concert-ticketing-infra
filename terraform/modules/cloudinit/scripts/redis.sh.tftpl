@@ -1,6 +1,7 @@
 #!/bin/bash
 # redis 프로비저닝: Redis 7.0 (Ubuntu 24.04 패키지), 사설 IP + 127.0.0.1에서만 듣는다 (지시서 2-7)
-# 비밀번호가 든 /etc/redis/concert.conf를 다루므로 set -x를 쓰지 않는다.
+# 5B: redis-1은 시작 시 마스터, redis-2는 시작 시 복제본(master_ip가 있으면). 둘 다 Sentinel을 함께 띄운다 (지시서 4절)
+# 비밀번호가 든 /etc/redis/concert.conf·sentinel.conf를 다루므로 set -x를 쓰지 않는다.
 set -u
 . /usr/local/lib/provision-lib.sh
 
@@ -15,23 +16,50 @@ ts egress_ready
 echo 'vm.overcommit_memory = 1' > /etc/sysctl.d/90-redis.conf
 sysctl -q -p /etc/sysctl.d/90-redis.conf
 
-apt_install redis-server prometheus-node-exporter sysstat || fail apt redis
+apt_install redis-server%{ if sentinel } redis-sentinel%{ endif } prometheus-node-exporter sysstat || fail apt redis
 
 # 프로젝트 설정은 별도 파일에 두고 기본 redis.conf 끝에서 include한다 (뒤에 나온 값이 우선)
 chown redis:redis /etc/redis/concert.conf
 chmod 0640 /etc/redis/concert.conf
 grep -q '^include /etc/redis/concert.conf' /etc/redis/redis.conf \
   || echo 'include /etc/redis/concert.conf' >> /etc/redis/redis.conf
+%{ if master_ip != "" ~}
+# 복제본: replicaof는 include 파일이 아니라 redis.conf 본문에 둔다. Sentinel이 승격·강등 때 CONFIG REWRITE로 이 줄을 고친다
+grep -q '^replicaof ' /etc/redis/redis.conf \
+  || echo 'replicaof ${master_ip} 6379' >> /etc/redis/redis.conf
+%{ endif ~}
 systemctl restart redis-server || fail redis
 
 # 인증 없이 PING하면 NOAUTH 오류가 와야 정상 (비밀번호를 명령줄에 쓰지 않고 기동만 확인)
+redis_up=no
 for _ in $(seq 1 30); do
   if redis-cli -h ${redis_ip} -p 6379 ping 2>&1 | grep -q NOAUTH; then
-    ts redis_ok
-    redis-server --version
-    ts provision_done
-    exit 0
+    redis_up=yes
+    break
   fi
   sleep 1
 done
-fail redis
+[ "$redis_up" = yes ] || fail redis
+ts redis_ok
+redis-server --version
+%{ if master_ip != "" ~}
+
+# 복제 연결 확인: 마스터(redis-1)가 늦게 끝날 수 있어 최대 15분 기다린다.
+# 비밀번호는 설정 파일에서 읽어 REDISCLI_AUTH(환경변수)로 넘긴다 (명령줄·로그에 남기지 않음)
+REDISCLI_AUTH=$(awk '$1 == "requirepass" { print $2 }' /etc/redis/concert.conf)
+export REDISCLI_AUTH
+deadline=$(($(date +%s) + 900))
+until redis-cli -h 127.0.0.1 -p 6379 --no-auth-warning info replication 2> /dev/null | grep -q '^master_link_status:up'; do
+  [ "$(date +%s)" -ge "$deadline" ] && fail replica
+  sleep 5
+done
+unset REDISCLI_AUTH
+ts replica_link_up
+%{ endif ~}
+%{ if sentinel ~}
+
+setup_sentinel ${redis_ip} ${sentinel_port} || fail sentinel
+ts sentinel_ok
+%{ endif ~}
+
+ts provision_done

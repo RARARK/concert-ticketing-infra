@@ -52,6 +52,7 @@ jobs:
           bash tests/cloudinit/render.sh 2
           bash tests/cloudinit/render.sh 3
           FRONTEND_IMAGE=ghcr.io/example/frontend:render-test bash tests/cloudinit/render.sh 2
+          REPLICAS=false bash tests/cloudinit/render.sh 2
 
   checkov:
     name: checkov (기본 + 사용자 정의 정책)

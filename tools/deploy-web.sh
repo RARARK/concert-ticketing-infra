@@ -14,7 +14,10 @@
 #       한 대씩 app.env에 쓰고 같은 이미지로 앱을 다시 만든다. Terraform 변수는 새로 만드는 web에만 적용되므로
 #       실행 중인 web은 이것으로 바꾼다. 변경 기록: tools/results/flags.log
 #   tools/deploy-web.sh check
-#       web별 실행 중 이미지·플래그와 app-image.auto.tfvars를 비교한다. 다르면 종료 코드 1
+#       web별 실행 중 이미지·플래그와 app-image.auto.tfvars를 비교하고, 플래그·DB 호스트·Sentinel 줄이 web끼리 같은지 본다.
+#       다르면 종료 코드 1
+#   tools/deploy-web.sh db-host <db-1|db-2> [--probe <이름>]
+#       (5B 결정 5) DB 승격 뒤 모든 web의 DATABASE_URL 호스트를 바꾸고 한 대씩 drain 교체. 비밀번호는 VM 밖으로 나오지 않는다
 #
 # 환경변수 PROBE_PATH: probe 경로 (기본 /api/version. 프론트를 켜면 /는 HTML이라 응답한 web을 알 수 없다.
 #   /api/version이 없는 자리표시자 앱(spike)은 PROBE_PATH=/)
@@ -114,7 +117,7 @@ cmd_deploy() {
   echo "배포 완료: $(( (t_end - t_start) / 1000 ))초"
   probe_stop "$t_start" "$t_end"
   if [ "$prev_tfvars" != "$image" ]; then
-    sed -i "s|^app_image *= *\".*\"|app_image = \"$image\"|" "$tfvars"
+    sed -i "s|^app_image *= *\".*\"|app_image      = \"$image\"|" "$tfvars"  # terraform fmt 정렬과 같게 (frontend_image 줄 기준)
     echo "app-image.auto.tfvars 갱신: $prev_tfvars → $image (커밋은 직접)"
   fi
 }
@@ -155,7 +158,7 @@ cmd_flags() {
 }
 
 cmd_check() {
-  local want vm info img rc=0
+  local want vm info img rc=0 env first_env="" first_vm=""
   want=$(tfvars_image)
   echo "app-image.auto.tfvars: $want"
   for vm in $CT_WEBS; do
@@ -164,8 +167,39 @@ cmd_check() {
     printf '%-6s %s  %s\n' "$vm" "$( [ "$img" = "$want" ] && echo 일치 || echo 불일치)" \
       "$(tr '\n' ' ' <<< "$info")"
     [ "$img" = "$want" ] || rc=1
+    # 플래그·DB 호스트·Sentinel 줄(KEY=VAL)이 web끼리 같은지 (5B 지시서 8절: 운영 값 두 web 일치)
+    env=$(grep -E '^[A-Z_]+=' <<< "$info" | sort)
+    if [ -z "$first_vm" ]; then
+      first_vm="$vm" first_env="$env"
+    elif [ "$env" != "$first_env" ]; then
+      echo "  플래그 불일치: $first_vm ↔ $vm" >&2
+      diff <(echo "$first_env") <(echo "$env") | sed 's/^/    /' >&2
+      rc=1
+    fi
   done
+  [ "$rc" -eq 0 ] && echo "플래그: web 전체 일치"
   return "$rc"
+}
+
+# DB 승격 뒤 앱 전환 (5B 결정 5): 모든 web의 DATABASE_URL 호스트를 <db-1|db-2>의 사설 IP로 바꾸고 한 대씩 drain 교체한다.
+# 비밀번호는 VM 안 app.env에서 그대로 두고 호스트만 바꾼다 (명령줄·출력에 비밀번호 없음). 승격 절차는 tools/db-promote.sh
+cmd_db_host() {
+  local target="$1" ip vm img t_start t_end
+  [[ "$target" =~ ^db-[12]$ ]] || die "db-host <db-1|db-2>"
+  ip="${CT_IP[$target]:-}"
+  [ -n "$ip" ] || die "$target 사설 IP가 output에 없다 (db_replica_enabled?)"
+  probe_start
+  t_start=$(ct_now_ms)
+  for vm in $CT_WEBS; do
+    img=$(running_image "$vm")
+    echo "[$vm] DB 호스트 → $target ($ip), 이미지 그대로: $img"
+    recreate "$vm" "$img" "DB_HOST=$ip" || { echo "[$vm] 실패 → 중단. 앞 web은 이미 바뀌었을 수 있다: check로 확인" >&2; exit 1; }
+    echo "$(date --iso-8601=seconds) $vm DB_HOST=$target($ip)" >> "$results/flags.log"
+  done
+  t_end=$(ct_now_ms)
+  echo "DB 호스트 전환 완료: $(( (t_end - t_start) / 1000 ))초"
+  probe_stop "$t_start" "$t_end"
+  cmd_check || true
 }
 
 sub="${1:-}"
@@ -182,5 +216,6 @@ case "$sub" in
   deploy) [ "${#args[@]}" -eq 1 ] || die "deploy <이미지:태그>"; cmd_deploy "${args[0]}" ;;
   flags) cmd_flags "${args[@]}" ;;
   check) cmd_check ;;
-  *) die "사용: deploy <이미지:태그> | flags KEY=VAL… | check  [--probe <이름>]" ;;
+  db-host) [ "${#args[@]}" -eq 1 ] || die "db-host <db-1|db-2>"; cmd_db_host "${args[0]}" ;;
+  *) die "사용: deploy <이미지:태그> | flags KEY=VAL… | check | db-host <db-1|db-2>  [--probe <이름>]" ;;
 esac

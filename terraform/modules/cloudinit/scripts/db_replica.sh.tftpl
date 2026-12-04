@@ -1,0 +1,75 @@
+#!/bin/bash
+# db-2 프로비저닝 (5B 지시서 5·6절): PostgreSQL 16 hot standby + 10분 백업 cron
+#  1. 패키지 설치(기본 클러스터가 생김) → 멈추고 설정(listen·pg_hba)을 db-1과 같은 방식으로 넣는다
+#  2. db-1(${primary_ip})이 준비될 때까지 기다린 뒤 pg_basebackup -R -S ${slot} (standby.signal·primary_conninfo 자동)
+#     db-1의 cloud-init이 늦게 끝나면 역할·슬롯이 아직 없어 실패한다 → 10초 간격으로 최대 30분 다시 시도
+#  3. 기동 → pg_is_in_recovery() = t 확인 → 첫 백업 1회 실행
+# 비밀번호는 /etc/provision/pgpass → ~postgres/.pgpass(0600)로만 쓴다. set -x를 쓰지 않는다.
+# pg_basebackup -R이 쓰는 primary_conninfo(postgresql.auto.conf)에는 비밀번호가 들어가지 않고 .pgpass를 쓴다 (2026-12-05 로컬 시험)
+set -u
+. /usr/local/lib/provision-lib.sh
+
+ts runcmd_start
+setup_ufw || fail ufw egress apt postgres basebackup replica backup
+ts ufw_done
+
+wait_egress "${apt_mirror}" || fail egress apt postgres basebackup replica backup
+ts egress_ready
+
+apt_install postgresql-16 prometheus-node-exporter sysstat || fail apt postgres basebackup replica backup
+
+conf=/etc/postgresql/16/main
+data=/var/lib/postgresql/16/main
+systemctl stop postgresql@16-main || fail postgres basebackup replica backup
+install -o postgres -g postgres -m 0644 /etc/provision/pg-concert.conf "$conf/conf.d/concert.conf" || fail postgres basebackup replica backup
+cat /etc/provision/pg-hba-concert.conf >> "$conf/pg_hba.conf" || fail postgres basebackup replica backup
+install -o postgres -g postgres -m 0600 /etc/provision/pgpass /var/lib/postgresql/.pgpass || fail postgres basebackup replica backup
+shred -u /etc/provision/pgpass 2> /dev/null || rm -f /etc/provision/pgpass
+ts postgres_installed
+
+# db-1 기다리기 (최대 30분): 접속 가능 → pg_basebackup 성공까지
+deadline=$(($(date +%s) + 1800))
+until pg_isready -q -h ${primary_ip} -p 5432; do
+  [ "$(date +%s)" -ge "$deadline" ] && fail primary_wait basebackup replica backup
+  sleep 5
+done
+ts primary_ready
+
+attempt=0
+until
+  attempt=$((attempt + 1))
+  rm -rf "$data"
+  install -d -o postgres -g postgres -m 0700 "$data"
+  runuser -u postgres -- pg_basebackup -h ${primary_ip} -p 5432 -U replicator -w \
+    -D "$data" -R -S ${slot} -X stream -c fast
+do
+  [ "$(date +%s)" -ge "$deadline" ] && fail basebackup replica backup
+  echo "pg_basebackup 실패 ($attempt회), 10초 뒤 다시 시도"
+  sleep 10
+done
+echo "pg_basebackup 시도 $attempt회"
+ts basebackup_done
+
+systemctl start postgresql@16-main || fail replica backup
+ready=no
+for _ in $(seq 1 60); do
+  pg_isready -q -h 127.0.0.1 && { ready=yes; break; }
+  sleep 1
+done
+[ "$ready" = yes ] || fail replica backup
+[ "$(runuser -u postgres -- psql -tAc 'SELECT pg_is_in_recovery()')" = t ] || fail replica backup
+runuser -u postgres -- psql -tAc "SELECT status || ' ' || sender_host FROM pg_stat_wal_receiver"
+pg_isready -h ${db_ip} -p 5432 || fail replica backup
+ts replica_ok
+
+# 백업 (결정 6): 저장·로그 디렉터리, 지표 파일(node_exporter textfile 디렉터리에 postgres 그룹 쓰기 허용)
+install -d -o postgres -g postgres -m 0700 /var/backups/concert
+install -d -o postgres -g adm -m 0750 /var/log/concert-backup
+chgrp postgres /var/lib/prometheus/node-exporter && chmod 0775 /var/lib/prometheus/node-exporter
+runuser -u postgres -- /usr/local/sbin/pg-backup.sh || fail backup
+tail -1 /var/log/concert-backup/backup.log
+# cron은 첫 백업이 된 뒤에 켠다 (write_files 단계에 두면 디렉터리·사용자가 생기기 전에 돌 수 있음)
+install -o root -g root -m 0644 /etc/provision/concert-backup.cron /etc/cron.d/concert-backup || fail backup
+ts backup_ok
+
+ts provision_done

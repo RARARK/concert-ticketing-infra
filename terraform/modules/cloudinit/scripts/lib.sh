@@ -74,3 +74,20 @@ wait_http() {
   done
   return 1
 }
+
+# Redis Sentinel (5B 지시서 4-1): redis-sentinel 패키지 설치 뒤 호출한다. setup_sentinel <사설 IP> <포트>
+# /etc/provision/sentinel.conf(비밀번호 포함)를 /etc/redis/sentinel.conf로 옮긴다. Sentinel이 실행 중에 이 파일을
+# 다시 쓰므로 redis 소유(0640)여야 한다. 패키지 기본 설정을 덮어쓰므로 패키지 설치 뒤에 둔다 (dpkg conffile 질문 방지)
+setup_sentinel() {
+  local ip="$1" port="$2"
+  install -o redis -g redis -m 0640 /etc/provision/sentinel.conf /etc/redis/sentinel.conf || return 1
+  shred -u /etc/provision/sentinel.conf 2> /dev/null || rm -f /etc/provision/sentinel.conf
+  systemctl enable redis-sentinel > /dev/null 2>&1
+  systemctl restart redis-sentinel || return 1
+  # 인증 없이 PING하면 NOAUTH 오류가 와야 정상 (비밀번호를 명령줄에 쓰지 않고 기동·인증 설정만 확인)
+  for _ in $(seq 1 30); do
+    redis-cli -h "$ip" -p "$port" ping 2>&1 | grep -q NOAUTH && return 0
+    sleep 1
+  done
+  return 1
+}

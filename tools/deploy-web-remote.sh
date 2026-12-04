@@ -3,6 +3,8 @@
 #
 #   info                          실행 중 앱 이미지와 app.env의 버전·플래그 줄 (비밀번호 줄은 출력하지 않음)
 #   recreate <이미지> [KEY=VAL…]  app.env 값을 바꾸고 이미지를 받은 뒤 앱 컨테이너를 다시 만든다 → 로컬 /healthz 200
+#                                 KEY=VAL 중 DB_HOST=<IPv4>는 app.env에 그대로 쓰지 않고 DATABASE_URL의 호스트 부분만 바꾼다
+#                                 (5B 결정 5: DB 승격 뒤 앱 전환. 비밀번호는 명령줄·출력에 나오지 않는다)
 #                                 → HAProxy가 local 서버를 UP으로 봄 → HAProxy 경유 응답의 version·node 확인
 #
 # drain (2026-12-03 결정, s2-deploy-1에서 교체 중 실패 1건·1~1.6초 지연 → 개선):
@@ -23,6 +25,9 @@ env_file=/etc/concert/app.env
 app_port=8000
 haproxy_port=8080
 flag_re='^(APP_VERSION|LOCK_MODE|CACHE_ENABLED|QUEUE_ENABLED|WEB_WORKERS|PAYMENT_FAIL_RATE|PAYMENT_DELAY_MS|HOLD_TTL_SECONDS|QUEUE_CAPACITY|QUEUE_RATE_PER_SEC|QUEUE_SESSION_SECONDS|QUEUE_POLL_SECONDS)='
+# info에만 보이는 줄 (비밀번호 없음): Sentinel 주소·마스터 이름. REDIS_SENTINEL_PASSWORD는 이 정규식에 걸리지 않는다
+info_re='^(REDIS_SENTINELS|REDIS_SENTINEL_MASTER)='
+ip_re='^[0-9]{1,3}(\.[0-9]{1,3}){3}$'
 # web.sh.tftpl의 마운트(/var/lib/haproxy-admin → 컨테이너 /var/run/haproxy)와 haproxy.cfg의 stats socket과 같아야 한다
 hap_sock=/var/lib/haproxy-admin/admin.sock
 
@@ -43,6 +48,15 @@ set_env() {
     echo "$k=$v" >> "$env_file"
   fi
 }
+
+# DATABASE_URL=postgresql://<사용자>:<비밀번호>@<호스트>:5432/<DB> 의 호스트만 바꾼다. 바꾼 뒤 호스트를 다시 읽어 확인
+set_db_host() {
+  local ip="$1"
+  grep -qE '^DATABASE_URL=postgresql://[^@/]+@[0-9.]+:5432/' "$env_file" || return 1
+  sed -i -E "s#^(DATABASE_URL=postgresql://[^@/]+@)[0-9.]+(:5432/)#\1$ip\2#" "$env_file"
+  [ "$(db_host)" = "$ip" ]
+}
+db_host() { sed -n -E 's#^DATABASE_URL=postgresql://[^@/]+@([0-9.]+):5432/.*#\1#p' "$env_file"; }
 
 wait_healthz() {
   for _ in $(seq 1 60); do
@@ -114,6 +128,8 @@ case "$cmd" in
     echo "image=$(docker inspect app --format '{{.Config.Image}}' 2> /dev/null || echo none)"
     echo "state=$(docker inspect app --format '{{.State.Status}}' 2> /dev/null || echo none)"
     grep -E "$flag_re" "$env_file"
+    echo "DB_HOST=$(db_host)"
+    grep -E "$info_re" "$env_file" || echo "REDIS_SENTINELS=(없음: REDIS_URL 직접 연결)"
     if [ -S "$hap_sock" ]; then
       echo "drain=yes local=$(hap_stat local status) backup=$(hap_stat backup status)"
     else
@@ -124,6 +140,11 @@ case "$cmd" in
     image="${1:?이미지}"
     shift
     for kv in "$@"; do
+      if [[ "$kv" == DB_HOST=* ]]; then
+        [[ "${kv#*=}" =~ $ip_re ]] || { echo "DB_HOST는 IPv4: ${kv#*=}"; exit 2; }
+        set_db_host "${kv#*=}" || { echo "FAIL DATABASE_URL 형식이 예상과 달라 DB 호스트를 바꾸지 않음"; exit 1; }
+        continue
+      fi
       [[ "$kv" =~ $flag_re ]] || { echo "허용하지 않는 키: ${kv%%=*}"; exit 2; }
       set_env "${kv%%=*}" "${kv#*=}"
     done

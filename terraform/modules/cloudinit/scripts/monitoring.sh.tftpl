@@ -1,5 +1,5 @@
 #!/bin/bash
-# monitoring 프로비저닝: Prometheus + Grafana 컨테이너 (host 네트워크, 127.0.0.1에서만 듣는다)
+# monitoring 프로비저닝: Prometheus + Grafana 컨테이너 (host 네트워크, 127.0.0.1에서만 듣는다) (5B: + redis_exporter·postgres_exporter)
 # 사용자는 SSH 터널로 본다 (지시서 2-8). 비밀번호가 든 grafana.env를 다루므로 set -x를 쓰지 않는다.
 set -u
 . /usr/local/lib/provision-lib.sh
@@ -14,7 +14,7 @@ ts egress_ready
 apt_install docker.io prometheus-node-exporter sysstat || fail apt image_pull container prometheus grafana
 systemctl enable --now docker || fail docker image_pull container prometheus grafana
 
-pull_images "${prometheus_image}" "${grafana_image}" || fail image_pull container prometheus grafana
+pull_images "${prometheus_image}" "${grafana_image}"%{ for img in distinct([for e in exporters : e.image]) } "${img}"%{ endfor } || fail image_pull container prometheus grafana
 ts image_pull_done
 
 # 데이터 디렉터리: 이미지의 비루트 UID에 맞춘다 (prometheus 65534, grafana 472)
@@ -37,11 +37,28 @@ docker run -d --name grafana --restart unless-stopped --network host \
   -v /etc/grafana/provisioning:/etc/grafana/provisioning:ro \
   -v /var/lib/grafana-data:/var/lib/grafana \
   "${grafana_image}" || fail container prometheus grafana
+%{ for e in exporters ~}
+
+# exporter ${e.name} (5B 결정 7): 대상별 1개, 127.0.0.1:${e.port}에서만 듣는다. 접속 정보는 --env-file (명령줄에 비밀번호 없음)
+docker run -d --name exporter-${e.name} --restart unless-stopped --network host \
+  --read-only \
+  --env-file /etc/concert/exporter-${e.name}.env \
+  "${e.image}" \
+  --web.listen-address=127.0.0.1:${e.port} || fail container prometheus grafana
+%{ endfor ~}
 ts container_started
 
 wait_http http://127.0.0.1:9090/-/ready 60 || fail prometheus grafana
 ts prometheus_ok
 wait_http http://127.0.0.1:3000/api/health 120 || fail grafana
 ts grafana_ok
+%{ if length(exporters) > 0 ~}
+
+# exporter는 대상(redis·db)이 아직 준비되지 않아도 /metrics에 응답한다 (redis_up·pg_up 0). 기동만 확인
+%{ for e in exporters ~}
+wait_http http://127.0.0.1:${e.port}/metrics 60 || fail exporter
+%{ endfor ~}
+ts exporters_ok
+%{ endif ~}
 
 ts provision_done

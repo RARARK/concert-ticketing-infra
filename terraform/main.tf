@@ -1,4 +1,4 @@
-# 2A 구성 (지시서 2-1): network → VM(web×N, redis-1, db-1, monitoring, loadgen) → edge(공용 IP·방화벽·LB·egress)
+# 2A 구성 (지시서 2-1) + 5B 가용성: network → VM(web×N, redis-1·2, db-1·2, monitoring, loadgen) → edge(공용 IP·방화벽·LB·egress)
 # 사설 IP·포트는 locals.tf, cloud-config는 cloudinit.tf에서 정한다.
 
 locals {
@@ -39,7 +39,22 @@ module "redis" {
 
   name                = "${local.name}-redis-1"
   ip_address          = local.redis_ip
-  user_data           = module.cloudinit_redis.user_data
+  user_data           = module.cloudinit_redis[0].user_data
+  service_offering_id = data.cloudstack_service_offering.small.id
+  network_id          = local.vm_common.network_id
+  template_id         = local.vm_common.template_id
+  zone                = local.vm_common.zone
+  root_disk_size      = local.vm_common.root_disk_size
+}
+
+# 5B: redis-2 (시작 시 복제본 + Sentinel). redis_replica_enabled = false면 만들지 않는다
+module "redis_replica" {
+  source = "./modules/vm"
+  count  = var.redis_replica_enabled ? 1 : 0
+
+  name                = "${local.name}-redis-2"
+  ip_address          = local.redis_replica_ip
+  user_data           = module.cloudinit_redis[1].user_data
   service_offering_id = data.cloudstack_service_offering.small.id
   network_id          = local.vm_common.network_id
   template_id         = local.vm_common.template_id
@@ -53,6 +68,22 @@ module "db" {
   name                = "${local.name}-db-1"
   ip_address          = local.db_ip
   user_data           = module.cloudinit_db.user_data
+  service_offering_id = data.cloudstack_service_offering.small.id
+  network_id          = local.vm_common.network_id
+  template_id         = local.vm_common.template_id
+  zone                = local.vm_common.zone
+  root_disk_size      = local.vm_common.root_disk_size
+}
+
+# 5B: db-2 (hot standby + 10분 백업 cron). db-1이 준비될 때까지 cloud-init 안에서 기다린다 (Terraform 의존 없음:
+# 같이 만들기 시작해야 재구축 시간이 짧다)
+module "db_replica" {
+  source = "./modules/vm"
+  count  = var.db_replica_enabled ? 1 : 0
+
+  name                = "${local.name}-db-2"
+  ip_address          = local.db_replica_ip
+  user_data           = module.cloudinit_db_replica[0].user_data
   service_offering_id = data.cloudstack_service_offering.small.id
   network_id          = local.vm_common.network_id
   template_id         = local.vm_common.template_id
@@ -105,8 +136,10 @@ module "edge" {
       { public_port = local.ssh_port.monitoring, vm_id = module.monitoring.id },
       { public_port = local.ssh_port.loadgen, vm_id = module.loadgen.id },
     ],
+    [for m in module.redis_replica : { public_port = local.ssh_port.redis_replica, vm_id = m.id }],
+    [for m in module.db_replica : { public_port = local.ssh_port.db_replica, vm_id = m.id }],
   )
 
   # 공용 IP·egress는 VM 생성(가상 라우터 생성) 뒤에 만든다 (1단계 530 오류)
-  depends_on = [module.web, module.redis, module.db, module.monitoring, module.loadgen]
+  depends_on = [module.web, module.redis, module.redis_replica, module.db, module.db_replica, module.monitoring, module.loadgen]
 }

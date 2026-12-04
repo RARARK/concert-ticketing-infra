@@ -203,7 +203,46 @@ def build() -> dict:
     ]
     y += 8
 
-    # 4. 노드
+    # 4. 가용성 (5B 지시서 7절): redis_exporter·postgres_exporter(monitoring VM, instance_name = 대상 VM), 백업은 db-2
+    # node_exporter textfile. 지표 이름은 2026-12-05 로컬(redis 7.0 복제 1쌍, postgres 16)에서 exporter를 긁어 확인
+    panels.append(row("가용성 (Redis 복제·Sentinel 대상, PostgreSQL 복제, 백업)", y)); y += 1
+    panels += [
+        ts("Redis 역할 (1 = master)", [("max by (instance_name) (redis_instance_info{role=\"master\"}) "
+                                         "or 0 * max by (instance_name) (redis_up)", "{{instance_name}}")],
+           0, y, w=6, max_=1,
+           desc="페일오버 때 redis-1 → 0, redis-2 → 1로 바뀐다. 둘 다 1인 구간 = 옛 마스터가 아직 강등 전"),
+        ts("Redis 연결 클라이언트", [("redis_connected_clients", "{{instance_name}}")], 6, y, w=6,
+           lines=[(256, "red")], soft_max=300,
+           desc="점선 256 = 앱 풀 한도(web 2 × worker 2 × 64). 페일오버 뒤 재연결이 몰릴 때 본다 (5B 4-3, 결과 2-2)"),
+        ts("Redis 복제: 오프셋 차이(bytes)·lag(초)",
+           [("max by (instance_name) (redis_master_repl_offset) - on (instance_name) "
+             "max by (instance_name) (redis_connected_slave_offset_bytes)", "{{instance_name}} → 복제본 오프셋 차이"),
+            ("max by (instance_name) (redis_connected_slave_lag_seconds)", "{{instance_name}} 복제본 lag(초)")],
+           12, y, w=6, soft_max=5,
+           desc="마스터 기준. 페일오버 RPO = 이 차이만큼의 쓰기 (5B 4-4)"),
+        ts("Redis exporter up · 복제 링크", [("redis_up", "{{instance_name}} up"),
+                                            ("max by (instance_name) (redis_master_link_up)", "{{instance_name}} 링크(복제본)")],
+           18, y, w=6, max_=1),
+    ]
+    y += 8
+    panels += [
+        ts("PostgreSQL 역할 (1 = 복제본)", [("pg_replication_is_replica", "{{instance_name}}"),
+                                         ("pg_up", "{{instance_name}} up")], 0, y, w=6, max_=1,
+           desc="승격하면 db-2가 0으로 바뀐다"),
+        ts("PostgreSQL 복제 지연 (초)", [("pg_replication_lag_seconds", "{{instance_name}}")], 6, y, w=6,
+           unit="s", lines=[(60, "red")], soft_max=5,
+           desc="복제본 기준 (마지막 재생 이후 시간, 프라이머리에 쓰기가 없으면 0). 점선 60초 = RPO '복제본 승격 1분 이내'"),
+        ts("PostgreSQL 연결 (ticketing DB)", [("sum by (instance_name) (pg_stat_database_numbackends{datname=\"ticketing\"})",
+                                             "{{instance_name}}")], 12, y, w=6,
+           lines=[(100, "red")], desc="점선 100 = max_connections 기본값"),
+        ts("백업: 마지막 성공 이후 (분)", [("(time() - concert_backup_last_success_timestamp_seconds) / 60", "{{instance_name}}"),
+                                       ("concert_backup_last_status", "{{instance_name}} 마지막 결과(1 성공)")],
+           18, y, w=6, lines=[(10, "orange"), (20, "red")], soft_max=15,
+           desc="db-2 cron 10분 주기. 20분을 넘으면 백업 두 번을 놓친 것 (RPO '백업 복원 10분 이내')"),
+    ]
+    y += 8
+
+    # 5. 노드
     panels.append(row("노드 (web·redis·db·monitoring·loadgen)", y)); y += 1
     nodes = 'job="node"'
     panels += [

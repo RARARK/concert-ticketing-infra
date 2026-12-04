@@ -3,8 +3,8 @@ variable "role" {
   type        = string
 
   validation {
-    condition     = contains(["web", "redis", "db", "monitoring", "loadgen"], var.role)
-    error_message = "role은 web·redis·db·monitoring·loadgen 중 하나여야 한다."
+    condition     = contains(["web", "redis", "db", "db_replica", "monitoring", "loadgen"], var.role)
+    error_message = "role은 web·redis·db·db_replica·monitoring·loadgen 중 하나여야 한다."
   }
 }
 

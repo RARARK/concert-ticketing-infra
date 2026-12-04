@@ -1,6 +1,7 @@
 #!/bin/bash
 # web 프로비저닝: 앱(:${app_port}) + (프론트 :${front_port}) + HAProxy(:${haproxy_port}), 모두 host 네트워크 (지시서 2-2·2-3)
 # 프론트는 frontend_image가 있을 때만 띄운다 (12/3 결정, 3단계 D1)
+# 5B: web-1(sentinel=true)은 Redis Sentinel도 띄운다 (5B 지시서 3절)
 # 비밀번호가 든 /etc/concert/app.env를 다루므로 set -x를 쓰지 않는다.
 set -u
 . /usr/local/lib/provision-lib.sh
@@ -12,8 +13,14 @@ ts ufw_done
 wait_egress https://ghcr.io/ || fail egress apt image_pull container healthz haproxy
 ts egress_ready
 
-apt_install docker.io prometheus-node-exporter sysstat || fail apt image_pull container healthz haproxy
+apt_install docker.io%{ if sentinel } redis-sentinel%{ endif } prometheus-node-exporter sysstat || fail apt image_pull container healthz haproxy
 systemctl enable --now docker || fail docker image_pull container healthz haproxy
+%{ if sentinel ~}
+
+# Sentinel 3개 중 하나 (redis-1·redis-2·web-1). redis-server는 설치하지 않는다 (redis-sentinel은 redis-tools만 끌어온다, 2026-12-05 확인)
+setup_sentinel ${sentinel_ip} ${sentinel_port} || fail sentinel image_pull container healthz haproxy
+ts sentinel_ok
+%{ endif ~}
 
 # 부팅 중 docker build는 하지 않는다. CI에서 Trivy를 통과한 이미지를 받는다 (지시서 2-5)
 pull_images "${app_image}" "${haproxy_image}"%{ if frontend_image != "" } "${frontend_image}"%{ endif } || fail image_pull container healthz haproxy

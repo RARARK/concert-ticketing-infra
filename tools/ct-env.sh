@@ -5,7 +5,7 @@
 #
 #   . tools/ct-env.sh            # 루트 terraform/ 출력 사용
 #   ct_load                      # CT_* 변수 설정 (아래)
-#   ct_ssh web-1 'hostname'      # VM 이름은 output ssh_ports의 키 (web-1, web-2, redis-1, db-1, monitoring, loadgen)
+#   ct_ssh web-1 'hostname'      # VM 이름은 output ssh_ports의 키 (web-1, web-2, redis-1, db-1, monitoring, loadgen, 5B: redis-2, db-2)
 #   ct_scp_to web-1 ./fault.sh fault.sh ; ct_scp_from loadgen results/x.csv ./x.csv
 #   ct_forget web-1              # 그 VM을 -replace로 다시 만든 뒤: 그 VM의 호스트 키 항목만 지운다
 #

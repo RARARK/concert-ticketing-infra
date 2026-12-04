@@ -26,6 +26,8 @@ output "ssh_ports" {
       monitoring = local.ssh_port.monitoring
       loadgen    = local.ssh_port.loadgen
     },
+    var.redis_replica_enabled ? { "redis-2" = local.ssh_port.redis_replica } : {},
+    var.db_replica_enabled ? { "db-2" = local.ssh_port.db_replica } : {},
   )
 }
 
@@ -39,6 +41,8 @@ output "private_ips" {
       monitoring = module.monitoring.ip_address
       loadgen    = module.loadgen.ip_address
     },
+    { for m in module.redis_replica : "redis-2" => m.ip_address },
+    { for m in module.db_replica : "db-2" => m.ip_address },
   )
 }
 
@@ -51,8 +55,9 @@ output "user_data_sizes" {
   description = "역할별 user_data 크기 (문자 수, base64 전). CloudStack 한도 미확인 → 크기 추적용"
   value = {
     web        = [for m in module.cloudinit_web : length(m.user_data)]
-    redis      = length(module.cloudinit_redis.user_data)
+    redis      = [for m in module.cloudinit_redis : length(m.user_data)]
     db         = length(module.cloudinit_db.user_data)
+    db_replica = [for m in module.cloudinit_db_replica : length(m.user_data)]
     monitoring = length(module.cloudinit_monitoring.user_data)
     loadgen    = length(module.cloudinit_loadgen.user_data)
   }

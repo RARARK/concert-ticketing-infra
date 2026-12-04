@@ -37,3 +37,22 @@ scrape_configs:
           role: web
           instance_name: ${t.name}
 %{ endfor ~}
+
+  # 5B (지시서 7절): exporter는 monitoring VM의 컨테이너(대상별 1개, 127.0.0.1). instance_name은 대상 VM 이름
+  - job_name: redis
+    static_configs:
+%{ for e in redis_exporters ~}
+      - targets: ["127.0.0.1:${e.port}"]
+        labels:
+          role: redis
+          instance_name: ${e.name}
+%{ endfor ~}
+
+  - job_name: postgres
+    static_configs:
+%{ for e in pg_exporters ~}
+      - targets: ["127.0.0.1:${e.port}"]
+        labels:
+          role: db
+          instance_name: ${e.name}
+%{ endfor ~}

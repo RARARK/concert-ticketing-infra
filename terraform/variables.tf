@@ -180,9 +180,31 @@ variable "cache_enabled" {
 }
 
 variable "queue_enabled" {
-  description = "앱 QUEUE_ENABLED (5단계 구현, 지금은 받기만 함)"
+  description = "앱 QUEUE_ENABLED. 5B부터 운영 기본값 true (재구축 직후 flags 없이 운영 상태, 5B 지시서 2절). 실행 중인 web은 deploy-web.sh flags로 바꾼다"
   type        = bool
-  default     = false
+  default     = true
+}
+
+variable "hold_ttl_seconds" {
+  description = "앱 HOLD_TTL_SECONDS (좌석 선점 유지 시간). 앱 기본값과 같지만 app.env에 명시해 deploy-web.sh check에서 보이게 한다 (5B 지시서 2절). 측정용 값은 flags로만 바꾼다"
+  type        = number
+  default     = 300
+
+  validation {
+    condition     = var.hold_ttl_seconds >= 1 && var.hold_ttl_seconds <= 999 && floor(var.hold_ttl_seconds) == var.hold_ttl_seconds
+    error_message = "hold_ttl_seconds는 1~999 정수여야 한다 (deploy-web.sh flags와 같은 범위)."
+  }
+}
+
+variable "queue_session_seconds" {
+  description = "앱 QUEUE_SESSION_SECONDS (입장 후 세션 유지 시간). app.env에 명시 (5B 지시서 2절)"
+  type        = number
+  default     = 600
+
+  validation {
+    condition     = var.queue_session_seconds >= 1 && var.queue_session_seconds <= 9999 && floor(var.queue_session_seconds) == var.queue_session_seconds
+    error_message = "queue_session_seconds는 1~9999 정수여야 한다 (deploy-web.sh flags와 같은 범위)."
+  }
 }
 
 variable "web_workers" {
@@ -227,25 +249,38 @@ variable "k6_version" {
 }
 
 variable "redis_replica_enabled" {
-  description = "redis-2(복제본) + Sentinel. 2B에서 구현한다."
+  description = "redis-2(복제본) + Sentinel 3개(redis-1·redis-2·web-1)와 앱 Sentinel 모드 (5B). false면 2A 구성(redis-1 단독, 앱 REDIS_URL 직접 연결)"
   type        = bool
-  default     = false
-
-  validation {
-    condition     = !var.redis_replica_enabled
-    error_message = "redis 복제본은 2B에서 구현한다. 지금은 false만 허용한다."
-  }
+  default     = true
 }
 
 variable "db_replica_enabled" {
-  description = "db-2(스트리밍 복제본). 2B에서 구현한다."
+  description = "db-2(스트리밍 복제본, 복제 슬롯) + db-2의 10분 백업 cron (5B). false면 db-1 단독"
   type        = bool
-  default     = false
+  default     = true
+}
+
+variable "sentinel_down_after_ms" {
+  description = "Sentinel down-after-milliseconds (5B 결정 2: 5000). 6~7단계 비교용. Sentinel은 cloud-init에서만 설정하므로 바꾸면 redis·web-1을 다시 만들어야 적용된다"
+  type        = number
+  default     = 5000
 
   validation {
-    condition     = !var.db_replica_enabled
-    error_message = "db 복제본은 2B에서 구현한다. 지금은 false만 허용한다."
+    condition     = var.sentinel_down_after_ms >= 1000 && var.sentinel_down_after_ms <= 60000
+    error_message = "sentinel_down_after_ms는 1000~60000이어야 한다."
   }
+}
+
+variable "redis_exporter_image" {
+  description = "Redis 지표 exporter (monitoring VM 컨테이너, 5B 결정 7). 2026-12-05 로컬 확인: 비루트 UID 59000, REDIS_ADDR·REDIS_PASSWORD 환경변수"
+  type        = string
+  default     = "oliver006/redis_exporter:v1.99.0"
+}
+
+variable "postgres_exporter_image" {
+  description = "PostgreSQL 지표 exporter (monitoring VM 컨테이너, 5B 결정 7). 2026-12-05 로컬 확인: 사용자 nobody, DATA_SOURCE_NAME 환경변수, replication·stat_replication collector 기본 켬"
+  type        = string
+  default     = "prometheuscommunity/postgres-exporter:v0.21.1"
 }
 
 variable "lb_algorithm" {

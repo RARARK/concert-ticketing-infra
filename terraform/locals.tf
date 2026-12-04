@@ -20,16 +20,36 @@ locals {
   loadgen_ip      = cidrhost(var.network_cidr, 51)
   monitoring_cidr = "${local.monitoring_ip}/32"
 
-  # 2B 예약 (지금은 만들지 않는다): redis-2 .22 (2212), db-2 .32 (2222)
+  # 5B: redis-2 .22 (2212), db-2 .32 (2222). 변수가 false면 만들지 않는다
   redis_replica_ip = cidrhost(var.network_cidr, 22)
   db_replica_ip    = cidrhost(var.network_cidr, 32)
 
   ssh_port = {
-    redis      = 2211
-    db         = 2221
-    monitoring = 2231
-    loadgen    = 2241
+    redis         = 2211
+    redis_replica = 2212
+    db            = 2221
+    db_replica    = 2222
+    monitoring    = 2231
+    loadgen       = 2241
   }
+
+  # Sentinel 3개: redis-1·redis-2·web-1 (5B 지시서 3절, 기획서 인프라 표). quorum 2
+  sentinel_enabled = var.redis_replica_enabled
+  sentinel_ips     = [local.redis_ip, local.redis_replica_ip, local.web_slot_ips[0]]
+  sentinel_port    = 26379
+  sentinel_master  = "mymaster"
+  sentinel_quorum  = 2
+
+  # Redis·PostgreSQL 노드 (있는 것만). ufw·pg_hba·exporter 대상에 쓴다
+  redis_node_ips = var.redis_replica_enabled ? [local.redis_ip, local.redis_replica_ip] : [local.redis_ip]
+  db_node_ips    = var.db_replica_enabled ? [local.db_ip, local.db_replica_ip] : [local.db_ip]
+
+  # PostgreSQL 물리 복제 슬롯 이름 (db-1에서 만들고 db-2가 pg_basebackup -S로 쓴다)
+  db_replica_slot = "db2"
+
+  # exporter (monitoring VM 컨테이너, 127.0.0.1에서만 듣는다). 대상별 1개
+  redis_exporters = [for i, ip in local.redis_node_ips : { name = "redis-${i + 1}", ip = ip, port = 9121 + i }]
+  pg_exporters    = [for i, ip in local.db_node_ips : { name = "db-${i + 1}", ip = ip, port = 9187 + i }]
 
   # 포트
   app_port           = 8000

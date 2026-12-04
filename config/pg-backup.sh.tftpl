@@ -1,0 +1,76 @@
+#!/bin/bash
+# db-2 정기 백업 (5B 지시서 6절, 결정 6). cron이 10분마다 postgres 사용자로 실행한다 (/etc/cron.d/concert-backup).
+#  - 프라이머리를 원격 pg_dump -Fc: 호스트 두 개 + target_session_attrs=read-write → 승격 뒤에도 쓰기 가능한 쪽을 덤프한다
+#    (복제본에서 덤프하면 복구 충돌로 끊길 수 있어 프라이머리를 읽는다)
+#  - 결과: /var/backups/concert/ticketing-<UTC 시각>.dump, 한 줄 로그 /var/log/concert-backup/backup.log
+#  - 보관: 최근 24시간 전부 + 그보다 오래된 것은 날짜(UTC)별 가장 이른 1개를 7일까지
+#  - 지표: node_exporter textfile (concert_backup_*), Grafana에서 마지막 성공 시각을 본다
+# 비밀번호는 ~postgres/.pgpass(0600)에서 읽는다. 명령줄·로그에 쓰지 않는다.
+set -u
+export PGPASSFILE=/var/lib/postgresql/.pgpass
+dir=/var/backups/concert
+log=/var/log/concert-backup/backup.log
+err=/var/log/concert-backup/last-error.log
+prom=/var/lib/prometheus/node-exporter/concert_backup.prom
+conn="host=${hosts} port=${ports} dbname=ticketing user=backup target_session_attrs=read-write connect_timeout=5"
+
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+out="$dir/ticketing-$stamp.dump"
+t0=$(date +%s.%N)
+# 실제로 덤프한 서버 (승격 확인용, 비밀번호 없음)
+server=$(psql -X -At -d "$conn" -c 'SELECT inet_server_addr()' 2> "$err") || server=none
+pg_dump -Fc -d "$conn" -f "$out.part" 2>> "$err"
+rc=$?
+t1=$(date +%s.%N)
+secs=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.1f", b - a }')
+if [ "$rc" -eq 0 ]; then
+  mv "$out.part" "$out"
+  bytes=$(stat -c %s "$out")
+  status=ok
+else
+  rm -f "$out.part"
+  bytes=0
+  status=fail
+fi
+echo "$(date --iso-8601=seconds) status=$status rc=$rc server=$server file=$(basename "$out") bytes=$bytes seconds=$secs" >> "$log"
+
+# 보관 정리 (이름 = 시각 순)
+now=$(date +%s)
+declare -A kept_day=()
+for f in "$dir"/ticketing-*.dump; do
+  [ -e "$f" ] || continue
+  name=$(basename "$f")
+  day=$${name:10:8}
+  age=$((now - $(stat -c %Y "$f")))
+  if [ "$age" -gt $((7 * 86400)) ]; then
+    rm -f "$f"
+  elif [ "$age" -gt 86400 ]; then
+    if [ -n "$${kept_day[$day]:-}" ]; then rm -f "$f"; else kept_day[$day]=1; fi
+  fi
+done
+
+# 지표: 같은 디렉터리에 임시 파일을 쓰고 이름을 바꾼다 (node_exporter가 반쯤 쓴 파일을 읽지 않게)
+{
+  echo "# HELP concert_backup_last_run_timestamp_seconds 마지막 백업 시도 시각"
+  echo "# TYPE concert_backup_last_run_timestamp_seconds gauge"
+  echo "concert_backup_last_run_timestamp_seconds $now"
+  echo "# HELP concert_backup_last_status 마지막 백업 결과 (1 성공, 0 실패)"
+  echo "# TYPE concert_backup_last_status gauge"
+  echo "concert_backup_last_status $([ "$status" = ok ] && echo 1 || echo 0)"
+  if [ "$status" = ok ]; then
+    echo "# HELP concert_backup_last_success_timestamp_seconds 마지막 성공 시각"
+    echo "# TYPE concert_backup_last_success_timestamp_seconds gauge"
+    echo "concert_backup_last_success_timestamp_seconds $now"
+    echo "# HELP concert_backup_last_success_bytes 마지막 성공 백업 크기"
+    echo "# TYPE concert_backup_last_success_bytes gauge"
+    echo "concert_backup_last_success_bytes $bytes"
+  else
+    # 실패 때는 이전 성공 값을 유지한다
+    grep -E '^(# (HELP|TYPE) )?concert_backup_last_success_' "$prom" 2> /dev/null || true
+  fi
+  echo "# HELP concert_backup_files 보관 중인 백업 파일 수"
+  echo "# TYPE concert_backup_files gauge"
+  echo "concert_backup_files $(find "$dir" -maxdepth 1 -name 'ticketing-*.dump' | wc -l)"
+} > "$prom.tmp" && mv "$prom.tmp" "$prom"
+
+[ "$rc" -eq 0 ]

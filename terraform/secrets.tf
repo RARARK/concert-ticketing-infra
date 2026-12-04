@@ -16,3 +16,26 @@ resource "random_password" "grafana_admin" {
   length  = 24
   special = false
 }
+
+# 5B (지시서 4·5·6·7절). 앱·복제·Sentinel·백업·exporter가 서로 다른 비밀번호를 쓰게 나눈다
+# (한 곳에서 새어도 다른 권한까지 가지 않게. redis_exporter는 예외: Redis 기본 사용자 비밀번호를 쓴다, 지시서 12절 한계).
+
+resource "random_password" "redis_sentinel" {
+  length  = 32
+  special = false
+}
+
+resource "random_password" "db_replication" {
+  length  = 32
+  special = false
+}
+
+resource "random_password" "db_backup" {
+  length  = 32
+  special = false
+}
+
+resource "random_password" "db_exporter" {
+  length  = 32
+  special = false
+}

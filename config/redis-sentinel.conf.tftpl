@@ -1,0 +1,30 @@
+# Redis Sentinel (5B 지시서 4-1). redis-1·redis-2·web-1에 같은 내용, announce-ip·bind만 다르다.
+# provision이 /etc/redis/sentinel.conf(redis:redis 0640)로 설치한다. Sentinel은 실행 중에 이 파일을 다시 쓴다
+# (알게 된 복제본·다른 Sentinel·현재 마스터). 그래서 페일오버 뒤 파일 내용은 처음과 다르다.
+# 경로·pidfile·logfile은 Ubuntu 24.04 redis-sentinel 패키지 기본값과 systemd 유닛(Type=notify)에 맞춘다 (2026-12-05 컨테이너 확인).
+port ${sentinel_port}
+bind 127.0.0.1 ${self_ip}
+protected-mode yes
+daemonize no
+supervised systemd
+pidfile /run/sentinel/redis-sentinel.pid
+logfile /var/log/redis/redis-sentinel.log
+dir /var/lib/redis
+
+# Sentinel 자체 인증 (결정 3). 다른 Sentinel에 붙을 때도 같은 값을 쓴다
+requirepass ${sentinel_password}
+sentinel sentinel-pass ${sentinel_password}
+
+# 여러 주소 혼동 방지: 다른 Sentinel·앱에 알릴 주소를 사설 IP로 고정
+sentinel announce-ip ${self_ip}
+sentinel announce-port ${sentinel_port}
+sentinel resolve-hostnames no
+sentinel announce-hostnames no
+sentinel deny-scripts-reconfig yes
+
+# 시작 시 마스터는 redis-1. quorum 2 = 3개 중 과반 (1개 오탐으로는 승격 안 됨)
+sentinel monitor ${master_name} ${master_ip} 6379 ${quorum}
+sentinel auth-pass ${master_name} ${redis_password}
+sentinel down-after-milliseconds ${master_name} ${down_after_ms}
+sentinel failover-timeout ${master_name} 60000
+sentinel parallel-syncs ${master_name} 1
