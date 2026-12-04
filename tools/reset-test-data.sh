@@ -63,8 +63,24 @@ redis-cli --no-auth-warning --scan --pattern "queue:*" | wc -l
 }
 
 # LB 좌석 상태 개수 ("A=… H=… S=…")
+# QUEUE_ENABLED=true면 입장하지 않은 요청은 좌석 조회가 403(not_admitted)이다 (2026-12-04 B2에서 reset이 여기서 멈춤).
+# 그때는 같은 형식으로 DB·Redis에서 센다: S = 그 공연 예매 수, H = hold:* 키 수, A = 나머지.
+# (앱의 좌석 상태도 예매(S)와 Redis 선점(H)으로 만든다. 좌석 캐시 TTL은 1초라 LB 확인을 건너뛰어도 늦게 보이는 시간은 1초 이하)
 seat_states() {
-  curl -fsS -m 5 "http://$CT_LB_IP/api/concerts/$concert/seats" | python -c "
+  local body code
+  body=$(curl -sS -m 5 -w '\n%{http_code}' "http://$CT_LB_IP/api/concerts/$concert/seats") || return 1
+  code=${body##*$'\n'}; body=${body%$'\n'*}
+  if [ "$code" = 403 ] && [[ "$body" == *not_admitted* ]]; then
+    local total s hk h
+    total=$(echo "SELECT count(*) FROM seats WHERE concert_id=$concert;" | psql_db | tr -d '\r')
+    s=$(echo "SELECT count(*) FROM bookings b JOIN seats s ON s.id=b.seat_id WHERE s.concert_id=$concert;" | psql_db | tr -d '\r')
+    hk=$(hold_keys_checked); h=${hk%% *}
+    echo "total=$total A=$((total - s - h)) H=$h S=$s"
+    echo "  (대기열 켜짐: LB 좌석 조회 403 → DB·Redis로 셈)" >&2
+    return 0
+  fi
+  [ "$code" = 200 ] || { echo "좌석 조회 HTTP $code" >&2; return 1; }
+  printf '%s' "$body" | python -c "
 import json, sys
 from collections import Counter
 s = json.load(sys.stdin)['seats']
