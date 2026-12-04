@@ -98,3 +98,45 @@ ct_forget() {   # 같은 배포에서 VM 한 대를 -replace로 다시 만든 �
 }
 
 ct_now_ms() { python -c "import time; print(int(time.time()*1000))"; }
+
+# CloudStack API로 VM 상태 조회·정지·시작 (cs_vm_power.py를 WSL에서 실행. 키는 WSL 쪽 tfvars에서 읽고 출력은 가려진다).
+#   ct_vm_power <status|stop|start> <vm> [--yes]   대상은 output의 network_id + 그 VM 사설 IP로 찾는다
+# stop·start는 --yes가 없으면 dry-run. status는 마지막 줄에 상태(Running·Stopped 등)를 찍는다.
+ct_vm_power() {
+  local action="$1" vm="$2" ip
+  shift 2
+  ip="${CT_IP[$vm]:-}"
+  [ -n "$ip" ] || { echo "ct_vm_power: 알 수 없는 VM: $vm" >&2; return 1; }
+  MSYS_NO_PATHCONV=1 wsl.exe -d "$CT_WSL_DISTRO" -- python3 "$CT_WSL_REPO/tools/cs_vm_power.py" \
+    "$CT_WSL_REPO/$CT_TF_DIR/terraform.tfvars" "$action" --network-id "$CT_NET_ID" --ip "$ip" "$@"
+}
+
+# 지금 Redis 마스터인 VM 이름을 출력한다 (5B 검토 반영, 2026-12-05). 페일오버 뒤 redis-1 고정이면 복제본(또는 강등 전 옛 마스터)을 본다.
+# Sentinel(web-1 → redis-1 → redis-2 순)에 get-master-addr-by-name을 묻고, 받은 사설 IP를 CT_IP로 VM 이름에 맞춘다.
+# Sentinel이 어디에도 설치되지 않은 구성(5A 이전)이면 redis-1. Sentinel은 있는데 답을 못 받으면 실패(전환 중일 수 있음).
+# 비밀번호는 VM 안 sentinel.conf에서 읽어 REDISCLI_AUTH로만 넘긴다 (Sentinel이 다시 쓰면 값에 따옴표가 붙어 지운다).
+ct_redis_master() {
+  local vm out ip n seen=0 script
+  # $( ) 안의 heredoc은 bash가 괄호 짝을 찾다 따옴표에 걸려 깨진다 (2026-12-05 확인) → 변수로 넘긴다
+  IFS= read -r -d '' script << 'R' || true
+[ -f /etc/redis/sentinel.conf ] || { echo NOSENTINEL; exit 0; }
+REDISCLI_AUTH=$(awk '$1 == "requirepass" { gsub(/"/, "", $2); print $2; exit }' /etc/redis/sentinel.conf)
+export REDISCLI_AUTH
+echo "IP $(redis-cli --no-auth-warning -p 26379 sentinel get-master-addr-by-name mymaster | head -1)"
+R
+  for vm in web-1 redis-1 redis-2; do
+    [ -n "${CT_PORT[$vm]:-}" ] || continue
+    out=$(ct_ssh "$vm" 'sudo bash -s' 2> /dev/null <<< "$script" | tr -d '\r') || { seen=1; continue; }
+    case "$out" in
+      NOSENTINEL) continue ;;
+      "IP "*) seen=1; ip=${out#IP } ;;
+      *) seen=1; continue ;;
+    esac
+    for n in "${!CT_IP[@]}"; do
+      if [ "${CT_IP[$n]}" = "$ip" ]; then echo "$n"; return 0; fi
+    done
+  done
+  if [ "$seen" = 0 ]; then echo redis-1; return 0; fi
+  echo "ct_redis_master: Sentinel에서 마스터를 확인하지 못했다 (전환 중이거나 Sentinel 응답 없음)" >&2
+  return 1
+}

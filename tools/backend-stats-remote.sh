@@ -1,5 +1,6 @@
 #!/bin/bash
-# backend-stats.sh가 db-1·redis-1에 복사해 root로 실행하는 수집 루프 (4단계 지시서 3-4).
+# backend-stats.sh가 DB·Redis VM(5B: db-1·db-2·redis-1·redis-2)에 복사해 root로 실행하는 수집 루프 (4단계 지시서 3-4).
+# 5B 검토 반영(2026-12-05): 각 줄에 그 순간의 역할을 남긴다 (db: in_recovery t/f, redis: role master/slave). 페일오버 시점을 CSV로 본다.
 #   loop <db|redis> <이름> <초>   1초 간격으로 /var/tmp/ct-stats/<이름>.csv에 한 줄씩 (끝나면 스스로 종료)
 #   stop <이름>                   루프 종료
 # postgres exporter·redis exporter가 들어오기 전(2B)까지의 대체 수단. 수집 값에는 비밀번호·사용자 데이터가 없다.
@@ -37,20 +38,21 @@ case "$role" in
       count(*) FILTER (WHERE state LIKE 'idle in transaction%'), count(*) FILTER (WHERE wait_event_type = 'Lock'),
       (SELECT xact_commit FROM pg_stat_database WHERE datname = 'ticketing'),
       (SELECT xact_rollback FROM pg_stat_database WHERE datname = 'ticketing'),
-      (SELECT deadlocks FROM pg_stat_database WHERE datname = 'ticketing')
+      (SELECT deadlocks FROM pg_stat_database WHERE datname = 'ticketing'),
+      pg_is_in_recovery()
       FROM pg_stat_activity WHERE datname = 'ticketing' AND pid <> pg_backend_pid();"
-    echo "ts_ms,conn_total,active,idle,idle_in_tx,lock_wait,xact_commit,xact_rollback,deadlocks" > "$out"
+    echo "ts_ms,conn_total,active,idle,idle_in_tx,lock_wait,xact_commit,xact_rollback,deadlocks,in_recovery" > "$out"
     while [ "$SECONDS" -lt "$end" ]; do
       # 결과 파일은 root가 쓴다 (postgres는 쿼리만)
       # shellcheck disable=SC2024
-      sudo -u postgres psql -d ticketing -At -F, -c "$sql" >> "$out" 2> /dev/null || echo "$(date +%s%3N),err,,,,,,," >> "$out"
+      sudo -u postgres psql -d ticketing -At -F, -c "$sql" >> "$out" 2> /dev/null || echo "$(date +%s%3N),err,,,,,,,," >> "$out"
       sleep 1
     done
     ;;
   redis)
     REDISCLI_AUTH=$(awk '/^requirepass /{print $2}' /etc/redis/concert.conf)
     export REDISCLI_AUTH
-    f="connected_clients blocked_clients used_memory instantaneous_ops_per_sec total_commands_processed rejected_connections expired_keys evicted_keys keyspace_hits keyspace_misses"
+    f="role connected_clients blocked_clients used_memory instantaneous_ops_per_sec total_commands_processed rejected_connections expired_keys evicted_keys keyspace_hits keyspace_misses"
     echo "ts_ms,${f// /,}" > "$out"
     while [ "$SECONDS" -lt "$end" ]; do
       redis-cli --no-auth-warning info 2> /dev/null | tr -d '\r' \

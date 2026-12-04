@@ -84,6 +84,15 @@ jobs:
             --check CKV_DKU_1,CKV_DKU_2,CKV_DKU_3,CKV_DKU_4,CKV_DKU_5 -o json --soft-fail > checkov-selftest.json
       - name: 기대값 비교
         run: python3 tests/policies/check_custom_policies.py checkov-selftest.json
+      # 실제 코드에서 edge 모듈 자원이 평가되었는지 (5B 검토 반영, 2026-12-05). 결과에 자원이 빠지면 실패가 없어도
+      # "통과"로 보이므로, 꼭 있어야 하는 (정책, 자원) 쌍을 확인한다. 위 checkov 잡과 같은 var_file을 쓴다.
+      - name: 실제 코드 평가 범위
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/bridgecrewio/checkov:3.4.14 \
+            -d terraform --framework terraform --external-checks-dir terraform/policies \
+            --var-file terraform/terraform.tfvars.example \
+            --check CKV_DKU_1,CKV_DKU_2,CKV_DKU_3,CKV_DKU_4,CKV_DKU_5 -o json --soft-fail > checkov-real.json
+          python3 tests/policies/check_real_coverage.py checkov-real.json
 
   app-test:
     name: spike 앱 단위 테스트

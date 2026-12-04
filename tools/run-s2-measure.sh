@@ -17,7 +17,7 @@ set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/ct-env.sh"
 ct_load > /dev/null 2>&1 || { echo "ct_load 실패 (terraform output)" >&2; exit 2; }
-cd "$CT_REPO"
+cd "$CT_REPO" || exit 2
 
 [ "$#" -ge 4 ] || { sed -n '3,6p' "$0"; exit 2; }
 id=$1 lock=$2 cache=$3 q=$4 vus=${5:-1000}
@@ -39,7 +39,7 @@ tools/reset-test-data.sh reset --yes 2>&1 | tail -1 | mask
 tools/backend-stats.sh start "s5-$id-1" 400 2>&1 | tail -1
 ct_ssh loadgen "cd ~/load && K6_CSV_TIME_FORMAT=unix_milli k6 run -q --no-color --out csv=results/$id.raw.csv.gz $common -e TEST_ID=$id -e SPIKE_VUS=$vus -e SUMMARY_OUT=results/$id.json s2-spike.js > results/$id.log 2>&1; echo rc=\$?; grep STAGE results/$id.log | sed 's/.*msg=\"//; s/\" source.*//'; sed -n '/=== $id/,\$p' results/$id.log; python3 s2_stages.py slim results/$id.raw.csv.gz results/$id.slim.csv.gz; if [ $q = 1 ]; then python3 s2_queue.py results/$id.log; fi" 2>&1 | mask
 tools/backend-stats.sh stop "s5-$id-1" > /dev/null
-tools/backend-stats.sh fetch "s5-$id-1" 2>&1 | tail -2
+tools/backend-stats.sh fetch "s5-$id-1" 2>&1 | grep -E "^(db|redis)-[0-9]+:"
 for f in "$id.slim.csv.gz" "$id.json"; do ct_scp_from loadgen "load/results/$f" "$out/$f"; done
 PYTHONIOENCODING=utf-8 python tests/load/s2_stages.py report "$out/$id.json" "$out/$id.slim.csv.gz" --json "$out/$id.stages.json" > "$out/$id.stages.md"
 echo "SELECT count(*), count(DISTINCT seat_id) FROM bookings;" | ct_ssh db-1 "sudo -u postgres psql -d ticketing -At" | sed 's/^/bookings,distinct=/'

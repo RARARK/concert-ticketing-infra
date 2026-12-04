@@ -14,6 +14,8 @@
 #      -auto-approve, destroy, import, taint 등은 거부한다. 삭제는 plan -destroy -out=... 후 apply로 한다.
 #   3) API를 부르는 명령(plan·apply·refresh) 전에 API 호스트 IPv4 DNS 조회를 점검하고,
 #      실패하거나 3초를 넘기면 terraform을 실행하지 않는다 (2026-12-02 WSL DNS 지연으로 destroy 전체 실패 이력).
+#   4) apply는 시작·끝 시각(epoch ms)·rc·걸린 초·결과 줄을 tools/results/tf-apply.log에 남긴다 (2026-12-05, 재구축 시간 근거).
+#      `time`을 앞에 붙이지 않아도 된다
 set -uo pipefail
 
 dir="${1:?작업 디렉터리 (예: terraform/spike)}"
@@ -96,5 +98,24 @@ for line in sys.stdin:
     sys.stdout.write(pat.sub(r"\1<REDACTED>", line)); sys.stdout.flush()
 '
 
-(cd "$dir" && "${cmd[@]}") 2>&1 | python3 -u -c "$redact_py" "$tfvars"
-exit "${PIPESTATUS[0]}"
+if [ "$sub" != apply ]; then
+  (cd "$dir" && "${cmd[@]}") 2>&1 | python3 -u -c "$redact_py" "$tfvars"
+  exit "${PIPESTATUS[0]}"
+fi
+
+# apply는 시작·끝 시각을 남긴다 (5B 검토 반영, 2026-12-05: 재구축 시간을 거꾸로 추정하지 않게).
+# 기록: tools/results/tf-apply.log (gitignore). 한 줄씩: ISO 시각, epoch ms, start|end, 디렉터리 이름·plan 파일·rc·초·결과 줄
+# 결과 줄("Apply complete! Resources: …")은 가림 필터를 거친 출력에서 고른다. 시크릿·IP는 남기지 않는다.
+alog="$here/results/tf-apply.log"
+mkdir -p "$here/results"
+plan_file="${*: -1}"
+t0=$(date +%s%3N)
+echo "$(date --iso-8601=seconds) $t0 start dir=$(basename "$dir") plan=$plan_file" | tee -a "$alog" >&2
+summary=$(mktemp)
+(cd "$dir" && "${cmd[@]}") 2>&1 | python3 -u -c "$redact_py" "$tfvars" | tee "$summary"
+rc="${PIPESTATUS[0]}"
+t1=$(date +%s%3N)
+result=$(grep -E '^(Apply complete!|Error:)' "$summary" | head -1 | tr -d '\r')
+rm -f "$summary"
+echo "$(date --iso-8601=seconds) $t1 end dir=$(basename "$dir") plan=$plan_file rc=$rc seconds=$(( (t1 - t0) / 1000 )) result=\"${result:-?}\"" | tee -a "$alog" >&2
+exit "$rc"

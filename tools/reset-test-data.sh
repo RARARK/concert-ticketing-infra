@@ -10,13 +10,16 @@
 #      키를 직접 지우지 않는다: 진행 중인 시험이 있으면 그 결과를 망가뜨리므로 기다리는 쪽이 안전하다
 #   3. 확인 질문 ("reset" 입력. --yes면 생략: 사람이 대화에서 승인했을 때만 쓴다)
 #   4. db-1: TRUNCATE bookings RESTART IDENTITY (공연·좌석 시드는 지우지 않는다)
-#   4-1. redis-1: queue:* 키 삭제 (5단계 대기열: 순번·대기 줄·입장자·속도 버킷·줄 선 시각·매진 표시).
+#   4-1. 현재 Redis 마스터: queue:* 키 삭제 (5단계 대기열: 순번·대기 줄·입장자·속도 버킷·줄 선 시각·매진 표시).
 #        선점 키가 0이 된 뒤(시험이 끝난 뒤)라 지운다. 특히 매진 표시가 남으면 다음 시험이 바로 매진으로 시작한다
 #   5. 확인: 예매 0, 좌석 1,000석 모두 A (좌석 스냅샷 TTL 1초라 최대 10초 재시도)
 #   기록: tools/results/reset.log (시각, 지우기 전 예매 수, 결과)
 #
 # 앱 지표 카운터는 그대로다 (측정은 구간 increase()로 본다. 초기화가 필요하면 deploy-web.sh flags로 앱 재생성).
-# Redis 비밀번호는 redis-1 안에서 root만 읽는 /etc/redis/concert.conf에서 읽어 REDISCLI_AUTH로 넘긴다
+# Redis는 현재 마스터 VM에 붙는다 (ct_redis_master: Sentinel에 묻는다. 5B 검토 반영, 2026-12-05. 페일오버 뒤 redis-1이
+# 복제본이면 키 수를 복제본에서 세거나 DEL이 READONLY로 실패했다). 실행 시작 때 한 번 정한다.
+# Redis 비밀번호는 그 VM 안에서 root만 읽는 /etc/redis/concert.conf에서 읽어 REDISCLI_AUTH로 넘긴다
+# (concert.conf는 Redis가 다시 쓰지 않는 include 파일이라 따옴표가 붙지 않는다)
 # (명령줄·출력에 나오지 않음). KEYS는 막혀 있어 SCAN을 쓴다.
 set -euo pipefail
 
@@ -36,9 +39,9 @@ psql_db() { ct_ssh db-1 "sudo -u postgres psql -d ticketing -At -v ON_ERROR_STOP
 bookings_count() { echo "SELECT count(*) FROM bookings;" | psql_db | tr -d '\r'; }
 
 # hold:*, holdinfo:*, queue:* 키 수 ("<hold> <holdinfo> <queue>")
-# shellcheck disable=SC2016  # redis-1에서 확장
+# shellcheck disable=SC2016  # Redis VM에서 확장
 hold_keys() {
-  ct_ssh redis-1 'sudo bash -c '\''
+  ct_ssh "$redis_vm" 'sudo bash -c '\''
 export REDISCLI_AUTH=$(awk "/^requirepass /{print \$2}" /etc/redis/concert.conf)
 [ "$(redis-cli --no-auth-warning ping)" = PONG ] || { echo "FAIL redis 인증"; exit 1; }
 a=$(redis-cli --no-auth-warning --scan --pattern "hold:*" | wc -l)
@@ -49,15 +52,15 @@ echo "$a $b $q"
 }
 
 # queue:* 키 삭제 → 남은 수 0 확인 (SCAN + DEL 100개씩. FLUSHALL·KEYS는 막혀 있음)
-# shellcheck disable=SC2016  # redis-1에서 확장
+# shellcheck disable=SC2016  # Redis VM에서 확장
 queue_reset() {
   local left
-  left=$(ct_ssh redis-1 'sudo bash -c '\''
+  left=$(ct_ssh "$redis_vm" 'sudo bash -c '\''
 export REDISCLI_AUTH=$(awk "/^requirepass /{print \$2}" /etc/redis/concert.conf)
 [ "$(redis-cli --no-auth-warning ping)" = PONG ] || { echo "FAIL redis 인증"; exit 1; }
 redis-cli --no-auth-warning --scan --pattern "queue:*" | xargs -r -n 100 redis-cli --no-auth-warning DEL > /dev/null
 redis-cli --no-auth-warning --scan --pattern "queue:*" | wc -l
-'\''' | tr -d '\r') || die "redis-1 대기열 키 삭제 실패: $left"
+'\''' | tr -d '\r') || die "$redis_vm 대기열 키 삭제 실패: $left"
   [ "$left" = 0 ] || die "대기열 키가 남아 있다: $left"
   echo "대기열 키 queue:* 삭제, 남은 키 0"
 }
@@ -92,8 +95,8 @@ print(f'total={len(s)} A={c.get(\"A\", 0)} H={c.get(\"H\", 0)} S={c.get(\"S\", 0
 # hold_keys 결과가 "<숫자> <숫자> <숫자>"인지 (인증 실패·접속 실패를 0개로 오해하지 않게)
 hold_keys_checked() {
   local hk
-  hk=$(hold_keys) || die "redis-1 선점 키 조회 실패: $hk"
-  [[ "$hk" =~ ^[0-9]+\ [0-9]+\ [0-9]+$ ]] || die "redis-1 선점 키 조회 결과 형식 오류: $hk"
+  hk=$(hold_keys) || die "$redis_vm 선점 키 조회 실패: $hk"
+  [[ "$hk" =~ ^[0-9]+\ [0-9]+\ [0-9]+$ ]] || die "$redis_vm 선점 키 조회 결과 형식 오류: $hk"
   echo "$hk"
 }
 
@@ -102,7 +105,7 @@ show() {
   hk=$(hold_keys_checked)
   echo "예매(bookings): $(bookings_count)건"
   read -r h hi q <<< "$hk"
-  echo "Redis 선점 키: hold:* ${h}개, holdinfo:* ${hi}개 / 대기열 키: queue:* ${q}개"
+  echo "Redis($redis_vm) 선점 키: hold:* ${h}개, holdinfo:* ${hi}개 / 대기열 키: queue:* ${q}개"
   echo "좌석(LB): $(seat_states)"
 }
 
@@ -145,6 +148,7 @@ cmd_reset() {
 }
 
 ct_load
+redis_vm=$(ct_redis_master) || die "현재 Redis 마스터를 알 수 없다"
 case "${1:-}" in
   status) show ;;
   reset)

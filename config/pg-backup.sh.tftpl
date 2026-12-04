@@ -14,6 +14,14 @@ err=/var/log/concert-backup/last-error.log
 prom=/var/lib/prometheus/node-exporter/concert_backup.prom
 conn="host=${hosts} port=${ports} dbname=ticketing user=backup target_session_attrs=read-write connect_timeout=5"
 
+# 겹쳐 돌지 않게 한다 (5B 검토 반영, 2026-12-05). 장애 중 첫 호스트 접속 대기·큰 덤프로 한 회차가 10분을 넘으면
+# 다음 cron과 겹쳐 같은 디렉터리·지표 파일을 동시에 쓴다. 잠겨 있으면 이번 회차는 건너뛰고 한 줄만 남긴다 (지표는 그대로).
+exec 9> "$dir/.backup.lock"
+if ! flock -n 9; then
+  echo "$(date --iso-8601=seconds) status=skip reason=previous_run_active" >> "$log"
+  exit 0
+fi
+
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 out="$dir/ticketing-$stamp.dump"
 t0=$(date +%s.%N)
