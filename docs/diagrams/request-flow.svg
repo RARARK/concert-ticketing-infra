@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="760" viewBox="0 0 1100 760" font-family="Malgun Gothic, Apple SD Gothic Neo, Noto Sans KR, sans-serif">
+<defs><marker id="arr8a8a8a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#8a8a8a"/></marker><marker id="arr8a8a8as" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#8a8a8a"/></marker><marker id="arr257de0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#257de0"/></marker><marker id="arr257de0s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#257de0"/></marker><marker id="arrf47230" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#f47230"/></marker><marker id="arrf47230s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#f47230"/></marker><marker id="arr2a9d5c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2a9d5c"/></marker><marker id="arr2a9d5cs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#2a9d5c"/></marker><marker id="arrdc3c3d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#dc3c3d"/></marker><marker id="arrdc3c3ds" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#dc3c3d"/></marker><marker id="arr555555" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#555555"/></marker><marker id="arr555555s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#555555"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="20" y="30" font-size="15" fill="#191919" text-anchor="start" font-weight="bold">요청 처리 흐름: 대기열 → 좌석 조회 → 선점 → 결제 → 확정</text>
+<rect x="15" y="50" width="150" height="34" rx="6" fill="#f6f6f6" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="25" y="69" font-size="12" fill="#191919" text-anchor="start" font-weight="bold">사용자 (SPA)</text>
+<line x1="90" y1="84" x2="90" y2="740" stroke="#c9c9c9" stroke-dasharray="4 4"/>
+<rect x="195" y="50" width="150" height="34" rx="6" fill="#f6f6f6" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="205" y="69" font-size="12" fill="#191919" text-anchor="start" font-weight="bold">가상 라우터 LB</text>
+<line x1="270" y1="84" x2="270" y2="740" stroke="#c9c9c9" stroke-dasharray="4 4"/>
+<rect x="355" y="50" width="150" height="34" rx="6" fill="#e8f1fc" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="365" y="69" font-size="12" fill="#191919" text-anchor="start" font-weight="bold">web HAProxy</text>
+<line x1="430" y1="84" x2="430" y2="740" stroke="#c9c9c9" stroke-dasharray="4 4"/>
+<rect x="515" y="50" width="150" height="34" rx="6" fill="#e8f1fc" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="525" y="69" font-size="12" fill="#191919" text-anchor="start" font-weight="bold">app (FastAPI)</text>
+<line x1="590" y1="84" x2="590" y2="740" stroke="#c9c9c9" stroke-dasharray="4 4"/>
+<rect x="715" y="50" width="150" height="34" rx="6" fill="#e6f4ec" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="725" y="69" font-size="12" fill="#191919" text-anchor="start" font-weight="bold">Redis (Sentinel)</text>
+<line x1="790" y1="84" x2="790" y2="740" stroke="#c9c9c9" stroke-dasharray="4 4"/>
+<rect x="915" y="50" width="150" height="34" rx="6" fill="#e6f4ec" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="925" y="69" font-size="12" fill="#191919" text-anchor="start" font-weight="bold">PostgreSQL</text>
+<line x1="990" y1="84" x2="990" y2="740" stroke="#c9c9c9" stroke-dasharray="4 4"/>
+<rect x="10" y="96" width="1080" height="20" fill="#f2f2f2"/>
+<text x="16" y="111" font-size="11.5" fill="#191919" text-anchor="start" font-weight="bold">① 줄 서기·입장 (QUEUE_ENABLED, 동시 상한 200 · 입장 초당 10명 · 상태 확인 5초)</text>
+<polyline points="96,136 264,136" fill="none" stroke="#257de0" stroke-width="1.6" marker-end="url(#arr257de0)"/>
+<text x="180.0" y="131" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">POST /api/queue/{공연}/enter</text>
+<polyline points="276,166 424,166" fill="none" stroke="#257de0" stroke-width="1.6" marker-end="url(#arr257de0)"/>
+<text x="350.0" y="161" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">:8080 (VM 단위 라운드로빈)</text>
+<polyline points="436,196 584,196" fill="none" stroke="#257de0" stroke-width="1.6" marker-end="url(#arr257de0)"/>
+<text x="510.0" y="191" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">자기 앱 우선 (DOWN이면 다른 web 앱)</text>
+<polyline points="596,226 784,226" fill="none" stroke="#2a9d5c" stroke-width="1.6" marker-end="url(#arr2a9d5c)"/>
+<text x="690.0" y="221" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">Lua 1회: 순번 INCR + 입장 처리 (Redis TIME)</text>
+<text x="690.0" y="238" font-size="9.5" fill="#555555" text-anchor="middle" font-weight="normal">순번·입장 시각 = 공정성 판단 근거</text>
+<polyline points="584,268 96,268" fill="none" stroke="#555555" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr555555)"/>
+<text x="340.0" y="263" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">순번 / 입장 토큰 (5초마다 상태 확인)</text>
+<rect x="10" y="284" width="1080" height="20" fill="#f2f2f2"/>
+<text x="16" y="299" font-size="11.5" fill="#191919" text-anchor="start" font-weight="bold">② 좌석 조회 (1.5초 폴링, CACHE_ENABLED)</text>
+<polyline points="96,324 584,324" fill="none" stroke="#257de0" stroke-width="1.6" marker-end="url(#arr257de0)"/>
+<text x="340.0" y="319" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">GET /api/concerts/{공연}/seats (If-None-Match)</text>
+<polyline points="596,354 784,354" fill="none" stroke="#2a9d5c" stroke-width="1.6" marker-end="url(#arr2a9d5c)"/>
+<text x="690.0" y="349" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">스냅샷(1초) 읽기 · worker 안 동시 계산 1번</text>
+<polyline points="584,384 96,384" fill="none" stroke="#555555" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr555555)"/>
+<text x="340.0" y="379" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">1,000석 = 1,056 bytes 문자열, 안 바뀌면 304</text>
+<rect x="10" y="400" width="1080" height="20" fill="#f2f2f2"/>
+<text x="16" y="415" font-size="11.5" fill="#191919" text-anchor="start" font-weight="bold">③ 선점 (LOCK_MODE=redis)</text>
+<polyline points="96,440 584,440" fill="none" stroke="#257de0" stroke-width="1.6" marker-end="url(#arr257de0)"/>
+<text x="340.0" y="435" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">POST /api/holds</text>
+<polyline points="596,470 784,470" fill="none" stroke="#2a9d5c" stroke-width="1.6" marker-end="url(#arr2a9d5c)"/>
+<text x="690.0" y="465" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">SET hold:{공연}:{좌석} hold_id NX EX 300</text>
+<text x="690.0" y="482" font-size="9.5" fill="#555555" text-anchor="middle" font-weight="normal">원자적: 한 좌석에 1명만 성공, 나머지 409</text>
+<rect x="10" y="498" width="1080" height="20" fill="#f2f2f2"/>
+<text x="16" y="513" font-size="11.5" fill="#191919" text-anchor="start" font-weight="bold">④ 결제 → 확정</text>
+<polyline points="96,538 584,538" fill="none" stroke="#257de0" stroke-width="1.6" marker-end="url(#arr257de0)"/>
+<text x="340.0" y="533" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">POST /api/payments (hold_id)</text>
+<text x="600" y="560" font-size="10.5" fill="#555555" text-anchor="start" font-weight="normal">모의 결제 (응답 기한 2.5초 &lt; HAProxy timeout 3초)</text>
+<polyline points="596,584 784,584" fill="none" stroke="#2a9d5c" stroke-width="1.6" marker-end="url(#arr2a9d5c)"/>
+<text x="690.0" y="579" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">선점 확인 (값 = 내 hold_id)</text>
+<polyline points="596,614 984,614" fill="none" stroke="#2a9d5c" stroke-width="1.6" marker-end="url(#arr2a9d5c)"/>
+<text x="790.0" y="609" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">INSERT bookings — UNIQUE(concert_id, seat_id), UNIQUE(hold_id)</text>
+<text x="790.0" y="626" font-size="9.5" fill="#555555" text-anchor="middle" font-weight="normal">중복 예매는 DB가 막음 · 같은 hold_id 재시도는 기존 예매를 200으로</text>
+<polyline points="596,656 784,656" fill="none" stroke="#2a9d5c" stroke-width="1.6" marker-end="url(#arr2a9d5c)"/>
+<text x="690.0" y="651" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">선점 해제 (Lua: 값이 내 hold_id일 때만 DEL)</text>
+<polyline points="584,686 96,686" fill="none" stroke="#555555" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr555555)"/>
+<text x="340.0" y="681" font-size="11" fill="#191919" text-anchor="middle" font-weight="normal">201 확정 → 다음 폴링에 좌석 S(예매 완료)로 반영</text>
+<text x="16" y="745" font-size="11" fill="#dc3c3d" text-anchor="start" font-weight="normal">장애 시: Redis·DB 연결·명령 1초 제한 → 503.  /healthz는 Redis·DB와 무관 → HAProxy가 앱 멈춤만 감지</text>
+</svg>

@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="760" viewBox="0 0 1180 760" font-family="Malgun Gothic, Apple SD Gothic Neo, Noto Sans KR, sans-serif">
+<defs><marker id="arr8a8a8a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#8a8a8a"/></marker><marker id="arr8a8a8as" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#8a8a8a"/></marker><marker id="arr257de0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#257de0"/></marker><marker id="arr257de0s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#257de0"/></marker><marker id="arrf47230" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#f47230"/></marker><marker id="arrf47230s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#f47230"/></marker><marker id="arr2a9d5c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2a9d5c"/></marker><marker id="arr2a9d5cs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#2a9d5c"/></marker><marker id="arrdc3c3d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#dc3c3d"/></marker><marker id="arrdc3c3ds" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#dc3c3d"/></marker><marker id="arr555555" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#555555"/></marker><marker id="arr555555s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#555555"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="20" y="30" font-size="15" fill="#191919" text-anchor="start" font-weight="bold">구성도: Solid Cloud Isolated Network (Terraform 루트 + 모듈 network·edge·web·vm·cloudinit)</text>
+<rect x="20" y="70" width="150" height="70" rx="6" fill="#ffffff" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="30" y="89" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">사용자</text>
+<text x="30" y="105" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">VPN 접속 (SNAT 10.0.0.10)</text>
+<text x="30" y="121" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">브라우저 / k6</text>
+<rect x="20" y="170" width="150" height="70" rx="6" fill="#ffffff" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="30" y="189" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">운영자 PC</text>
+<text x="30" y="205" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">WSL: tf-safe.sh</text>
+<text x="30" y="221" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">Git Bash: SSH 공개키</text>
+<rect x="20" y="600" width="150" height="80" rx="6" fill="#ffffff" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="30" y="619" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">외부 (egress)</text>
+<text x="30" y="635" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">GHCR 이미지 pull</text>
+<text x="30" y="651" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">apt 미러 (카카오)</text>
+<text x="30" y="667" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">tcp 80·443, dns, ntp만</text>
+<rect x="210" y="70" width="170" height="220" rx="6" fill="#fdeee6" stroke="#f47230" stroke-width="1.2"/>
+<text x="220" y="89" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">가상 라우터</text>
+<text x="220" y="105" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">(CloudStack 제공, 단일)</text>
+<text x="220" y="121" font-size="11" fill="#555555" text-anchor="start" font-weight="normal"></text>
+<text x="220" y="137" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">공용 IP ① LB용 :80</text>
+<text x="220" y="153" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">공용 IP ② SSH용</text>
+<text x="220" y="169" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">  :2201~2250 → 각 VM :22</text>
+<text x="220" y="185" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">방화벽: 출발지</text>
+<text x="220" y="201" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">  10.0.0.10/32만</text>
+<text x="220" y="217" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">LB: VM 단위 라운드로빈</text>
+<text x="220" y="233" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">  (연결 수준 검사)</text>
+<rect x="410" y="50" width="750" height="690" rx="6" fill="#fbfbfb" stroke="#c9c9c9" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="420" y="70" font-size="12" fill="#555555" text-anchor="start" font-weight="bold">Isolated Network 192.168.0.0/24  ·  각 VM ufw 기본 거부 + 역할별 출발지</text>
+<rect x="430" y="90" width="300" height="140" rx="6" fill="#e8f1fc" stroke="#257de0" stroke-width="1.2"/>
+<text x="440" y="109" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">web-1 (.11)</text>
+<rect x="442" y="120" width="128" height="44" rx="6" fill="#ffffff" stroke="#257de0" stroke-width="1.2"/>
+<text x="452" y="139" font-size="11" fill="#191919" text-anchor="start" font-weight="bold">HAProxy :8080</text>
+<text x="452" y="153.5" font-size="9.5" fill="#555555" text-anchor="start" font-weight="normal">/healthz inter 1s fall 2</text>
+<rect x="590" y="120" width="128" height="44" rx="6" fill="#ffffff" stroke="#257de0" stroke-width="1.2"/>
+<text x="600" y="139" font-size="11" fill="#191919" text-anchor="start" font-weight="bold">app :8000</text>
+<text x="600" y="153.5" font-size="9.5" fill="#555555" text-anchor="start" font-weight="normal">FastAPI, UID 10001</text>
+<rect x="442" y="174" width="128" height="44" rx="6" fill="#ffffff" stroke="#257de0" stroke-width="1.2"/>
+<text x="452" y="193" font-size="11" fill="#191919" text-anchor="start" font-weight="bold">frontend :8081</text>
+<text x="452" y="207.5" font-size="9.5" fill="#555555" text-anchor="start" font-weight="normal">nginx-unprivileged</text>
+<rect x="590" y="174" width="128" height="44" rx="6" fill="#ffffff" stroke="#2a9d5c" stroke-width="1.2"/>
+<text x="600" y="193" font-size="11" fill="#191919" text-anchor="start" font-weight="bold">Sentinel ①</text>
+<text x="600" y="207.5" font-size="9.5" fill="#555555" text-anchor="start" font-weight="normal">redis-sentinel</text>
+<rect x="430" y="250" width="300" height="140" rx="6" fill="#e8f1fc" stroke="#257de0" stroke-width="1.2"/>
+<text x="440" y="269" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">web-2 (.12)</text>
+<rect x="442" y="280" width="128" height="44" rx="6" fill="#ffffff" stroke="#257de0" stroke-width="1.2"/>
+<text x="452" y="299" font-size="11" fill="#191919" text-anchor="start" font-weight="bold">HAProxy :8080</text>
+<text x="452" y="313.5" font-size="9.5" fill="#555555" text-anchor="start" font-weight="normal">/healthz inter 1s fall 2</text>
+<rect x="590" y="280" width="128" height="44" rx="6" fill="#ffffff" stroke="#257de0" stroke-width="1.2"/>
+<text x="600" y="299" font-size="11" fill="#191919" text-anchor="start" font-weight="bold">app :8000</text>
+<text x="600" y="313.5" font-size="9.5" fill="#555555" text-anchor="start" font-weight="normal">FastAPI, UID 10001</text>
+<rect x="442" y="334" width="128" height="44" rx="6" fill="#ffffff" stroke="#257de0" stroke-width="1.2"/>
+<text x="452" y="353" font-size="11" fill="#191919" text-anchor="start" font-weight="bold">frontend :8081</text>
+<text x="452" y="367.5" font-size="9.5" fill="#555555" text-anchor="start" font-weight="normal">nginx-unprivileged</text>
+<text x="600" y="358" font-size="10" fill="#555555" text-anchor="start" font-weight="normal">node_exporter</text>
+<rect x="430" y="405" width="300" height="40" rx="6" fill="#ffffff" stroke="#257de0" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="440" y="424" font-size="11" fill="#191919" text-anchor="start" font-weight="bold">web-3 (.13, 확장 실험 슬롯, web_count=3)</text>
+<polyline points="380,140 405,140 405,142 442,142" fill="none" stroke="#257de0" stroke-width="1.6" marker-end="url(#arr257de0)"/>
+<text x="412" y="133" font-size="10.5" fill="#257de0" text-anchor="start" font-weight="normal">:8080</text>
+<polyline points="380,160 400,160 400,302 442,302" fill="none" stroke="#257de0" stroke-width="1.6" marker-end="url(#arr257de0)"/>
+<polyline points="570,142 590,142" fill="none" stroke="#257de0" stroke-width="1.6" marker-end="url(#arr257de0)"/>
+<polyline points="570,302 590,302" fill="none" stroke="#257de0" stroke-width="1.6" marker-end="url(#arr257de0)"/>
+<polyline points="570,156 580,156 580,290 590,290" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#arr257de0)"/>
+<text x="586" y="244" font-size="10.5" fill="#257de0" text-anchor="start" font-weight="normal">DOWN이면 다른 web 앱 (backup)</text>
+<rect x="790" y="90" width="350" height="150" rx="6" fill="#e6f4ec" stroke="#2a9d5c" stroke-width="1.2"/>
+<text x="800" y="109" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">Redis 7.0 (VM 직접 설치, AOF everysec)</text>
+<rect x="802" y="120" width="155" height="64" rx="6" fill="#ffffff" stroke="#2a9d5c" stroke-width="1.2"/>
+<text x="812" y="139" font-size="11" fill="#191919" text-anchor="start" font-weight="bold">redis-1 (.21)</text>
+<text x="812" y="154" font-size="10" fill="#555555" text-anchor="start" font-weight="normal">마스터 (시작 시)</text>
+<text x="812" y="169" font-size="10" fill="#555555" text-anchor="start" font-weight="normal">+ Sentinel ②</text>
+<rect x="973" y="120" width="155" height="64" rx="6" fill="#ffffff" stroke="#2a9d5c" stroke-width="1.2"/>
+<text x="983" y="139" font-size="11" fill="#191919" text-anchor="start" font-weight="bold">redis-2 (.22)</text>
+<text x="983" y="154" font-size="10" fill="#555555" text-anchor="start" font-weight="normal">복제본</text>
+<text x="983" y="169" font-size="10" fill="#555555" text-anchor="start" font-weight="normal">+ Sentinel ③</text>
+<polyline points="957,152 973,152" fill="none" stroke="#2a9d5c" stroke-width="1.6" marker-end="url(#arr2a9d5c)"/>
+<text x="802" y="205" font-size="10.5" fill="#555555" text-anchor="start" font-weight="normal">Sentinel 3개 quorum 2, down-after 5초</text>
+<text x="802" y="222" font-size="10.5" fill="#555555" text-anchor="start" font-weight="normal">대기열 순번·입장, 좌석 선점 SET NX EX, 좌석 스냅샷</text>
+<rect x="790" y="270" width="350" height="150" rx="6" fill="#e6f4ec" stroke="#2a9d5c" stroke-width="1.2"/>
+<text x="800" y="289" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">PostgreSQL 16 (VM 직접 설치)</text>
+<rect x="802" y="300" width="155" height="64" rx="6" fill="#ffffff" stroke="#2a9d5c" stroke-width="1.2"/>
+<text x="812" y="319" font-size="11" fill="#191919" text-anchor="start" font-weight="bold">db-1 (.31)</text>
+<text x="812" y="334" font-size="10" fill="#555555" text-anchor="start" font-weight="normal">프라이머리</text>
+<text x="812" y="349" font-size="10" fill="#555555" text-anchor="start" font-weight="normal">UNIQUE(concert, seat)</text>
+<rect x="973" y="300" width="155" height="64" rx="6" fill="#ffffff" stroke="#2a9d5c" stroke-width="1.2"/>
+<text x="983" y="319" font-size="11" fill="#191919" text-anchor="start" font-weight="bold">db-2 (.32)</text>
+<text x="983" y="334" font-size="10" fill="#555555" text-anchor="start" font-weight="normal">hot standby</text>
+<text x="983" y="349" font-size="10" fill="#555555" text-anchor="start" font-weight="normal">10분 pg_dump cron</text>
+<polyline points="957,322 973,322" fill="none" stroke="#2a9d5c" stroke-width="1.6" marker-end="url(#arr2a9d5c)"/>
+<polyline points="973,345 957,345" fill="none" stroke="#2a9d5c" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr2a9d5c)"/>
+<text x="802" y="385" font-size="10.5" fill="#555555" text-anchor="start" font-weight="normal">스트리밍 복제(비동기, 슬롯 db2) → / ← 백업</text>
+<text x="802" y="402" font-size="10.5" fill="#555555" text-anchor="start" font-weight="normal">승격: 사람이 db-promote.sh (fence → pg_promote)</text>
+<polyline points="718,120 760,120 760,150 802,150" fill="none" stroke="#2a9d5c" stroke-width="1.6" marker-end="url(#arr2a9d5c)"/>
+<text x="721" y="112" font-size="10.5" fill="#2a9d5c" text-anchor="start" font-weight="normal">6379·26379</text>
+<polyline points="718,280 770,280 770,330 802,330" fill="none" stroke="#2a9d5c" stroke-width="1.6" marker-end="url(#arr2a9d5c)"/>
+<text x="724" y="272" font-size="10.5" fill="#2a9d5c" text-anchor="start" font-weight="normal">5432</text>
+<rect x="790" y="470" width="350" height="110" rx="6" fill="#ffffff" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="800" y="489" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">monitoring (.41)</text>
+<text x="800" y="505" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">Prometheus v3.16.0 · Grafana 13.3.2 (127.0.0.1만)</text>
+<text x="800" y="521" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">redis_exporter ×2 · postgres_exporter ×2</text>
+<text x="800" y="537" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">수집: node :9100, app :8000, HAProxy :8405</text>
+<text x="800" y="553" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">접속: SSH 터널 → localhost:3000</text>
+<rect x="430" y="480" width="300" height="100" rx="6" fill="#ffffff" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="440" y="499" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">loadgen (.51, Medium)</text>
+<text x="440" y="515" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">k6 v2.4.0 → 공용 LB 주소 (Hairpin)</text>
+<text x="440" y="531" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">probe 0.5초 간격 · 장부 도구</text>
+<text x="440" y="547" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">내부 포트(6379·5432·8000) 직접 접근 차단</text>
+<polyline points="580,480 580,465 395,465 395,240 380,240" fill="none" stroke="#555555" stroke-width="1.6" stroke-dasharray="3 3" marker-end="url(#arr555555)"/>
+<text x="470" y="460" font-size="10.5" fill="#555555" text-anchor="start" font-weight="normal">부하 = 사용자와 같은 경로</text>
+<polyline points="170,105 210,105" fill="none" stroke="#f47230" stroke-width="1.6" marker-end="url(#arrf47230)"/>
+<text x="190" y="98" font-size="10.5" fill="#f47230" text-anchor="middle" font-weight="normal">:80</text>
+<polyline points="170,205 210,205" fill="none" stroke="#f47230" stroke-width="1.6" marker-end="url(#arrf47230)"/>
+<text x="190" y="198" font-size="10.5" fill="#f47230" text-anchor="middle" font-weight="normal">SSH</text>
+<polyline points="295,290 295,640 170,640" fill="none" stroke="#555555" stroke-width="1.6" stroke-dasharray="3 3" marker-end="url(#arr555555)"/>
+<text x="300" y="470" font-size="10.5" fill="#555555" text-anchor="start" font-weight="normal">egress</text>
+<rect x="430" y="610" width="710" height="110" rx="6" fill="#fff7f7" stroke="#dc3c3d" stroke-width="1.2"/>
+<text x="440" y="629" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">남는 SPOF와 한계</text>
+<text x="440" y="645" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">가상 라우터 1대 (RedundantRouter=false, 플랫폼 영역) · 단일 Zone(DKU)</text>
+<text x="440" y="661" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">DB 자동 승격 없음 (사람 판단) · HAProxy 응답 정지는 가상 라우터 LB가 못 뺌</text>
+<text x="440" y="677" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">web-1 또는 Redis VM이 꺼지면 Sentinel 2개만 남음 (quorum 2, 여유 없음)</text>
+<line x1="20" y1="300" x2="54" y2="300" stroke="#257de0" stroke-width="2"/>
+<text x="62" y="304" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">HTTP 요청</text>
+<line x1="20" y1="318" x2="54" y2="318" stroke="#257de0" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="62" y="322" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">장애 시 backup</text>
+<line x1="20" y1="336" x2="54" y2="336" stroke="#2a9d5c" stroke-width="2"/>
+<text x="62" y="340" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">데이터 (Redis·DB)</text>
+<line x1="20" y1="354" x2="54" y2="354" stroke="#f47230" stroke-width="2"/>
+<text x="62" y="358" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">외부 진입 (VPN)</text>
+<line x1="20" y1="372" x2="54" y2="372" stroke="#555555" stroke-width="2" stroke-dasharray="3 3"/>
+<text x="62" y="376" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">부하·egress</text>
+</svg>

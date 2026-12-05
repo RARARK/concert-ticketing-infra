@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="520" viewBox="0 0 1180 520" font-family="Malgun Gothic, Apple SD Gothic Neo, Noto Sans KR, sans-serif">
+<defs><marker id="arr8a8a8a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#8a8a8a"/></marker><marker id="arr8a8a8as" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#8a8a8a"/></marker><marker id="arr257de0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#257de0"/></marker><marker id="arr257de0s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#257de0"/></marker><marker id="arrf47230" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#f47230"/></marker><marker id="arrf47230s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#f47230"/></marker><marker id="arr2a9d5c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2a9d5c"/></marker><marker id="arr2a9d5cs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#2a9d5c"/></marker><marker id="arrdc3c3d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#dc3c3d"/></marker><marker id="arrdc3c3ds" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#dc3c3d"/></marker><marker id="arr555555" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#555555"/></marker><marker id="arr555555s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#555555"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="20" y="30" font-size="15" fill="#191919" text-anchor="start" font-weight="bold">배포 흐름: 코드 → CI → 이미지 → 사람이 확인한 plan → cloud-init → 무중단 앱 교체</text>
+<rect x="20" y="60" width="190" height="200" rx="6" fill="#f6f6f6" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="30" y="79" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">① 개발 (로컬)</text>
+<text x="30" y="95" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">Docker Compose</text>
+<text x="30" y="111" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">(app·redis·postgres)</text>
+<text x="30" y="127" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">pytest 76개</text>
+<text x="30" y="143" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">tests/cloudinit 렌더링</text>
+<rect x="220" y="60" width="190" height="200" rx="6" fill="#e8f1fc" stroke="#257de0" stroke-width="1.2"/>
+<text x="230" y="79" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">② GitHub Actions</text>
+<text x="230" y="95" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">ci.yml: fmt -check ·</text>
+<text x="230" y="111" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">  validate · Checkov</text>
+<text x="230" y="127" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">  (+ CKV_DKU_1~5) · gitleaks</text>
+<text x="230" y="143" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">app-ci.yml: pytest</text>
+<text x="230" y="159" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">image.yml: build →</text>
+<text x="230" y="175" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">  Trivy(CRITICAL 실패) →</text>
+<text x="230" y="191" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">  read-only 실행 → GHCR</text>
+<rect x="440" y="60" width="190" height="200" rx="6" fill="#fdeee6" stroke="#f47230" stroke-width="1.2"/>
+<text x="450" y="79" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">③ 사람 PC (VPN, WSL)</text>
+<text x="450" y="95" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">tools/tf-safe.sh</text>
+<text x="450" y="111" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">plan -out=x.tfplan</text>
+<text x="450" y="127" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">→ 사람이 plan 확인</text>
+<text x="450" y="143" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">→ apply x.tfplan만</text>
+<text x="450" y="159" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">(출력 apiKey 가림,</text>
+<text x="450" y="175" font-size="11" fill="#555555" text-anchor="start" font-weight="normal"> -auto-approve 거부,</text>
+<text x="450" y="191" font-size="11" fill="#555555" text-anchor="start" font-weight="normal"> 시각 기록)</text>
+<rect x="660" y="60" width="190" height="200" rx="6" fill="#e6f4ec" stroke="#2a9d5c" stroke-width="1.2"/>
+<text x="670" y="79" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">④ CloudStack</text>
+<text x="670" y="95" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">network · edge(공용 IP·</text>
+<text x="670" y="111" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">  방화벽·포트포워딩·LB·</text>
+<text x="670" y="127" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">  egress) · VM 8대</text>
+<text x="670" y="143" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">user_data = cloud-init</text>
+<text x="670" y="159" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">(templatefile, 비밀번호는</text>
+<text x="670" y="175" font-size="11" fill="#555555" text-anchor="start" font-weight="normal"> random_password → 0600)</text>
+<rect x="880" y="60" width="190" height="200" rx="6" fill="#ffffff" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="890" y="79" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">⑤ cloud-init (각 VM)</text>
+<text x="890" y="95" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">egress 대기 → apt(카카오)</text>
+<text x="890" y="111" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">→ 역할별 설치</text>
+<text x="890" y="127" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">  (HAProxy·Redis·PG·…)</text>
+<text x="890" y="143" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">→ 이미지 pull (digest)</text>
+<text x="890" y="159" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">→ /healthz → done</text>
+<text x="890" y="175" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">메타데이터 비root 차단</text>
+<polyline points="192,160 218,160" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<polyline points="412,160 438,160" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<polyline points="632,160 658,160" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<polyline points="852,160 878,160" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<polyline points="1072,160 1098,160" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<text x="1104" y="165" font-size="12" fill="#191919" text-anchor="start" font-weight="bold">서비스</text>
+<rect x="20" y="300" width="1140" height="100" rx="6" fill="#ffffff" stroke="#257de0" stroke-width="1.2"/>
+<text x="30" y="319" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">앱 교체 (tools/deploy-web.sh, user_data 변경으로 VM을 다시 만들지 않음)</text>
+<text x="30" y="335" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">web-1부터 한 대씩: 이미지 pull → HAProxy 런타임 API(로컬 유닉스 소켓)로 자기 앱 drain → 처리 중 요청 0 확인 → 컨테이너 교체 → 로컬 /healthz</text>
+<text x="30" y="351" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">→ HAProxy가 UP으로 봄 → ready → HAProxy 경유 버전·노드 확인 → 다음 web.  하나라도 실패하면 바꾼 web을 모두 이전 이미지로 되돌림</text>
+<text x="30" y="367" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">실험 플래그(LOCK_MODE·CACHE_ENABLED·QUEUE_ENABLED …)도 같은 방식으로 교체 → 개선 전후를 같은 코드·같은 VM에서 측정 (교체 중 실패 0/19)</text>
+<rect x="20" y="420" width="1140" height="80" rx="6" fill="#ffffff" stroke="#2a9d5c" stroke-width="1.2"/>
+<text x="30" y="439" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">재구축 (destroy → apply)  ·  RTO 근거</text>
+<text x="30" y="455" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">plan -destroy -out → apply (사람) → plan -out → apply (사람) → measure_rebuild.sh가 apply 시작부터 LB 경유 좌석 조회 연속 성공까지 1초 간격 확인</text>
+<text x="30" y="471" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">S1 2회째: destroy 65초 + apply 86초, apply 시작 → 데이터 경로 준비 215.5초, 두 번째 plan No changes</text>
+</svg>

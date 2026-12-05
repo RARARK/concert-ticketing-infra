@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="600" viewBox="0 0 1180 600" font-family="Malgun Gothic, Apple SD Gothic Neo, Noto Sans KR, sans-serif">
+<defs><marker id="arr8a8a8a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#8a8a8a"/></marker><marker id="arr8a8a8as" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#8a8a8a"/></marker><marker id="arr257de0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#257de0"/></marker><marker id="arr257de0s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#257de0"/></marker><marker id="arrf47230" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#f47230"/></marker><marker id="arrf47230s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#f47230"/></marker><marker id="arr2a9d5c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2a9d5c"/></marker><marker id="arr2a9d5cs" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#2a9d5c"/></marker><marker id="arrdc3c3d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#dc3c3d"/></marker><marker id="arrdc3c3ds" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#dc3c3d"/></marker><marker id="arr555555" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#555555"/></marker><marker id="arr555555s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0L0,5L10,10z" fill="#555555"/></marker></defs>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="20" y="30" font-size="15" fill="#191919" text-anchor="start" font-weight="bold">시나리오 대응 흐름</text>
+<text x="20" y="62" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">S1 장애</text>
+<text x="20" y="82" font-size="11.5" fill="#555555" text-anchor="start" font-weight="bold">계층</text>
+<text x="178" y="82" font-size="11.5" fill="#555555" text-anchor="start" font-weight="bold">주입</text>
+<text x="378" y="82" font-size="11.5" fill="#555555" text-anchor="start" font-weight="bold">감지</text>
+<text x="578" y="82" font-size="11.5" fill="#555555" text-anchor="start" font-weight="bold">전환</text>
+<text x="798" y="82" font-size="11.5" fill="#555555" text-anchor="start" font-weight="bold">검증</text>
+<text x="998" y="82" font-size="11.5" fill="#555555" text-anchor="start" font-weight="bold">기록·개선</text>
+<rect x="20" y="92" width="140" height="80" rx="6" fill="#ffffff" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="30" y="111" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">web 앱 멈춤</text>
+<rect x="170" y="84" width="180" height="88" rx="6" fill="#f6f6f6" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="180" y="119" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">docker pause</text>
+<text x="180" y="135" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">web-1 앱</text>
+<polyline points="352,128 368,128" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<rect x="370" y="84" width="180" height="88" rx="6" fill="#fdeee6" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="380" y="119" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">HAProxy /healthz</text>
+<text x="380" y="135" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">inter 1s × fall 2</text>
+<text x="380" y="151" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">3.3~3.4초</text>
+<polyline points="552,128 568,128" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<rect x="570" y="84" width="180" height="88" rx="6" fill="#e8f1fc" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="580" y="119" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">같은 web HAProxy가</text>
+<text x="580" y="135" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">다른 web 앱으로</text>
+<polyline points="752,128 788,128" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<rect x="790" y="84" width="180" height="88" rx="6" fill="#e6f4ec" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="800" y="119" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">probe 0.5초 · 2초</text>
+<text x="800" y="135" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">에러율 0.8%</text>
+<polyline points="972,128 988,128" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<rect x="990" y="84" width="170" height="88" rx="6" fill="#ffffff" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="1000" y="119" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">inter 2s → 1s</text>
+<text x="1000" y="135" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">(Terraform 기본값)</text>
+<rect x="20" y="192" width="140" height="80" rx="6" fill="#ffffff" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="30" y="211" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">Redis 마스터</text>
+<rect x="170" y="184" width="180" height="88" rx="6" fill="#f6f6f6" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="180" y="219" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">stop · VM 정지 ·</text>
+<text x="180" y="235" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">SIGSTOP · FAILOVER</text>
+<polyline points="352,228 368,228" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<rect x="370" y="184" width="180" height="88" rx="6" fill="#fdeee6" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="380" y="219" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">Sentinel 3개</text>
+<text x="380" y="235" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">down-after 5초</text>
+<text x="380" y="251" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">quorum 2</text>
+<polyline points="552,228 568,228" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<rect x="570" y="184" width="180" height="88" rx="6" fill="#e8f1fc" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="580" y="219" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">복제본 승격 6.1~8.4초</text>
+<text x="580" y="235" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">앱은 Sentinel에 질문</text>
+<text x="580" y="251" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">+ 1초마다 마스터 확인</text>
+<polyline points="752,228 788,228" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<rect x="790" y="184" width="180" height="88" rx="6" fill="#e6f4ec" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="800" y="219" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">장부 RPO 0 /</text>
+<text x="800" y="235" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">계획 전환 55 → 6</text>
+<polyline points="972,228 988,228" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<rect x="990" y="184" width="170" height="88" rx="6" fill="#ffffff" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="1000" y="219" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">포스트모템:</text>
+<text x="1000" y="235" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">조용한 선점 손실</text>
+<rect x="20" y="292" width="140" height="80" rx="6" fill="#ffffff" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="30" y="311" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">DB 프라이머리</text>
+<rect x="170" y="284" width="180" height="88" rx="6" fill="#f6f6f6" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="180" y="319" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">db-1 VM 정지</text>
+<polyline points="352,328 368,328" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<rect x="370" y="284" width="180" height="88" rx="6" fill="#fdeee6" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="380" y="319" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">사람이 알아챔</text>
+<text x="380" y="335" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">(503·백업 실패 지표)</text>
+<text x="380" y="351" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">+97.8초</text>
+<polyline points="552,328 568,328" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<rect x="570" y="284" width="180" height="88" rx="6" fill="#e8f1fc" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="580" y="319" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">db-promote.sh:</text>
+<text x="580" y="335" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">fence → pg_promote</text>
+<text x="580" y="351" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">→ deploy-web db-host</text>
+<polyline points="752,328 788,328" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<rect x="790" y="284" width="180" height="88" rx="6" fill="#e6f4ec" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="800" y="319" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">RTO 153/157초</text>
+<text x="800" y="335" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">RPO 0, 에러율 18.9%</text>
+<polyline points="972,328 988,328" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<rect x="990" y="284" width="170" height="88" rx="6" fill="#ffffff" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="1000" y="319" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">개선 후보:</text>
+<text x="1000" y="335" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">Grafana 알림</text>
+<text x="20" y="416" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">S2 성장 (평소 100명 → 오픈 1,000명)</text>
+<rect x="20" y="428" width="200" height="76" rx="6" fill="#f6f6f6" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="30" y="447" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">부하</text>
+<text x="30" y="463" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">k6 L1·L2·L3</text>
+<text x="30" y="479" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">0 → 1,000 VU / 10초</text>
+<polyline points="222,466 256,466" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<rect x="256" y="428" width="200" height="76" rx="6" fill="#f6f6f6" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="266" y="447" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">측정</text>
+<text x="266" y="463" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">k6(사용자) +</text>
+<text x="266" y="479" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">Prometheus(서버)</text>
+<polyline points="458,466 492,466" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<rect x="492" y="428" width="200" height="76" rx="6" fill="#f6f6f6" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="502" y="447" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">병목</text>
+<text x="502" y="463" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">web CPU 100%</text>
+<text x="502" y="479" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">→ DB 연결 풀 고갈 → 503</text>
+<polyline points="694,466 728,466" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<rect x="728" y="428" width="200" height="76" rx="6" fill="#e8f1fc" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="738" y="447" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">개선 (플래그 누적)</text>
+<text x="738" y="463" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">캐시·원자 선점 → 대기열</text>
+<text x="738" y="479" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">→ web 3대 (web_count)</text>
+<polyline points="930,466 964,466" fill="none" stroke="#555555" stroke-width="1.6" marker-end="url(#arr555555)"/>
+<rect x="964" y="428" width="200" height="76" rx="6" fill="#f6f6f6" stroke="#c9c9c9" stroke-width="1.2"/>
+<text x="974" y="447" font-size="13" fill="#191919" text-anchor="start" font-weight="bold">결정</text>
+<text x="974" y="463" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">대기열로 SLO 5/5</text>
+<text x="974" y="479" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">운영 web 2대, 증설 0</text>
+<text x="20" y="540" font-size="11" fill="#555555" text-anchor="start" font-weight="normal">공통: 개선은 환경변수·Terraform 변수로 켜고 끔 → 같은 코드에서 전후 비교.  회차 사이 reset-test-data.sh로 정리, 판정 기준은 실험 전에 정함(사후 기준은 표시)</text>
+</svg>
