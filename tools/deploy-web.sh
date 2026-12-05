@@ -10,7 +10,8 @@
 #   tools/deploy-web.sh flags KEY=VAL [KEY=VAL …] [--probe <이름>]
 #       LOCK_MODE(none|redis) · CACHE_ENABLED(true|false) · QUEUE_ENABLED(true|false) · WEB_WORKERS(1~8)
 #       · 시험용 PAYMENT_FAIL_RATE(0~1) · PAYMENT_DELAY_MS(0~9999) · HOLD_TTL_SECONDS(1~999)
-#       · 대기열 QUEUE_CAPACITY(1~9999) · QUEUE_RATE_PER_SEC(1~999) · QUEUE_SESSION_SECONDS(1~9999) · QUEUE_POLL_SECONDS(1~60)를
+#       · 대기열 QUEUE_CAPACITY(1~9999) · QUEUE_RATE_PER_SEC(1~999) · QUEUE_SESSION_SECONDS(1~9999) · QUEUE_POLL_SECONDS(1~60)
+#       · S1 Redis 완화 REDIS_MASTER_CHECK_SECONDS(0~60, 0 = 끔)를
 #       한 대씩 app.env에 쓰고 같은 이미지로 앱을 다시 만든다. Terraform 변수는 새로 만드는 web에만 적용되므로
 #       실행 중인 web은 이것으로 바꾼다. 변경 기록: tools/results/flags.log
 #   tools/deploy-web.sh check
@@ -140,7 +141,10 @@ cmd_flags() {
       QUEUE_RATE_PER_SEC=*) [[ "${kv#*=}" =~ ^[1-9][0-9]{0,2}$ ]] || die "QUEUE_RATE_PER_SEC는 1~999: $kv" ;;
       QUEUE_SESSION_SECONDS=*) [[ "${kv#*=}" =~ ^[1-9][0-9]{0,3}$ ]] || die "QUEUE_SESSION_SECONDS는 1~9999: $kv" ;;
       QUEUE_POLL_SECONDS=*) [[ "${kv#*=}" =~ ^([1-9]|[1-5][0-9]|60)$ ]] || die "QUEUE_POLL_SECONDS는 1~60: $kv" ;;
-      *) die "허용하지 않는 값: $kv (LOCK_MODE none|redis, CACHE_ENABLED·QUEUE_ENABLED true|false, WEB_WORKERS 1~8, PAYMENT_FAIL_RATE 0~1, PAYMENT_DELAY_MS 0~9999, HOLD_TTL_SECONDS 1~999, QUEUE_CAPACITY 1~9999, QUEUE_RATE_PER_SEC 1~999, QUEUE_SESSION_SECONDS 1~9999, QUEUE_POLL_SECONDS 1~60)" ;;
+      # S1 Redis 페일오버 완화 C안 (앱 세션 결과 2-4, 2026-12-05 추가). 0 = 끔(기본, 배경 작업 없음), N = N초마다 Sentinel에 마스터 주소 확인.
+      # 정수 0~60으로 가정했다: 앱 구현의 범위·형식이 다르면 맞춘다. 이 키를 모르는 이미지는 무시한다
+      REDIS_MASTER_CHECK_SECONDS=*) [[ "${kv#*=}" =~ ^([0-9]|[1-5][0-9]|60)$ ]] || die "REDIS_MASTER_CHECK_SECONDS는 0~60: $kv" ;;
+      *) die "허용하지 않는 값: $kv (LOCK_MODE none|redis, CACHE_ENABLED·QUEUE_ENABLED true|false, WEB_WORKERS 1~8, PAYMENT_FAIL_RATE 0~1, PAYMENT_DELAY_MS 0~9999, HOLD_TTL_SECONDS 1~999, QUEUE_CAPACITY 1~9999, QUEUE_RATE_PER_SEC 1~999, QUEUE_SESSION_SECONDS 1~9999, QUEUE_POLL_SECONDS 1~60, REDIS_MASTER_CHECK_SECONDS 0~60)" ;;
     esac
   done
   probe_start
