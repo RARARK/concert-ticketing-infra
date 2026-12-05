@@ -220,9 +220,9 @@ variable "haproxy_image" {
 }
 
 variable "haproxy_check_inter" {
-  description = "HAProxy 헬스체크 주기(be_app·be_front의 inter, fall 2 rise 2는 고정). S1 개선 실험(2s → 1s)용. web은 user_data 변경을 무시하므로 바꾸면 web을 한 대씩 -replace 해야 적용된다"
+  description = "HAProxy 헬스체크 주기(be_app·be_front의 inter, fall 2 rise 2는 고정). 2026-12-05 S1 결과로 2s → 1s (앱 멈춤 실패 1.1~1.4% → 0.8%, 감지 4.1~5.1초 → 3.4초, CPU 포화 부하에서도 오탐 0). web은 user_data 변경을 무시하므로 바꾸면 web을 한 대씩 -replace 해야 적용된다"
   type        = string
-  default     = "2s"
+  default     = "1s"
 
   validation {
     condition     = contains(["500ms", "1s", "2s", "3s"], var.haproxy_check_inter)
