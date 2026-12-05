@@ -17,6 +17,7 @@ COMMAND_TIMEOUT_SECONDS = 1.0
 PAYMENT_DEADLINE_SECONDS = 2.5
 
 LOCK_MODES = ("none", "redis")
+MASTER_CHECK_MAX_SECONDS = 60
 _TRUE = {"true", "1", "yes", "on"}
 _FALSE = {"false", "0", "no", "off"}
 
@@ -125,6 +126,8 @@ class Settings:
     redis_sentinels: tuple = field(default=())
     redis_sentinel_master: str = "mymaster"
     redis_sentinel_password: str = field(default="", repr=False)
+    # 마스터 주소 주기 확인 (6단계 C안). 0=끔(5단계와 같음), 1~60초. Sentinel 모드에서만 쓴다
+    redis_master_check_seconds: int = 0
 
     def summary(self) -> str:
         """시작 로그 한 줄. 연결 문자열은 넣지 않는다 (지시서 3-1)."""
@@ -134,6 +137,7 @@ class Settings:
             f"queue_rate_per_sec={self.queue_rate_per_sec} queue_session_seconds={self.queue_session_seconds} "
             f"queue_poll_seconds={self.queue_poll_seconds} hold_ttl_seconds={self.hold_ttl_seconds} "
             f"redis_sentinels={len(self.redis_sentinels)} redis_sentinel_master={self.redis_sentinel_master} "
+            f"redis_master_check_seconds={self.redis_master_check_seconds} "
             f"payment_delay_ms={self.payment_delay_ms} payment_fail_rate={self.payment_fail_rate} "
             f"db_pool_size={self.db_pool_size} trusted_proxies={','.join(str(n) for n in self.trusted_proxies)} "
             f"request_log={self.request_log} connect_timeout={CONNECT_TIMEOUT_SECONDS} "
@@ -161,6 +165,10 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     if not _SENTINEL_MASTER.match(master):
         raise ConfigError("REDIS_SENTINEL_MASTER는 영문·숫자·._- 1~64자여야 한다")
 
+    check = _int(env, "REDIS_MASTER_CHECK_SECONDS", 0, 0)
+    if check > MASTER_CHECK_MAX_SECONDS:
+        raise ConfigError(f"REDIS_MASTER_CHECK_SECONDS는 0 또는 1~{MASTER_CHECK_MAX_SECONDS} 정수여야 한다")
+
     return Settings(
         app_version=env.get("APP_VERSION", "dev").strip() or "dev",
         database_url=normalize_database_url(db_raw),
@@ -181,4 +189,5 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         redis_sentinels=parse_sentinels(env.get("REDIS_SENTINELS", "")),
         redis_sentinel_master=master,
         redis_sentinel_password=env.get("REDIS_SENTINEL_PASSWORD", ""),
+        redis_master_check_seconds=check,
     )

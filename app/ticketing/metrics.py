@@ -77,6 +77,12 @@ QUEUE_NOT_ADMITTED = Counter(
     "입장하지 않은 사용자의 좌석 조회·선점 요청에 403 not_admitted를 돌려준 수",
     ["route"],
 )
+# Redis 마스터 주소 주기 확인 (6단계 C안, REDIS_MASTER_CHECK_SECONDS>0일 때만). worker마다 따로 센다
+REDIS_MASTER_CHECK = Counter(
+    "ticketing_redis_master_check_total",
+    "Sentinel 마스터 주소 주기 확인 결과 (switch=주소 바뀜 감지·풀 정리, error=질의 실패)",
+    ["result"],
+)
 
 
 def render() -> tuple[bytes, str]:

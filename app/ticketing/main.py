@@ -153,6 +153,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         state["engine"] = db.create_engine(s)
         # D11 시간 제한·재시도 없음. REDIS_SENTINELS가 있으면 Sentinel로 마스터를 찾는다 (redisconn.py)
         state["redis_handle"] = create_redis(s)
+        # REDIS_MASTER_CHECK_SECONDS>0이면 마스터 주소 주기 확인 시작 (6단계 C안). 0이면 아무 작업도 만들지 않는다
+        state["redis_handle"].start()
         state["redis"] = state["redis_handle"].client
         state["holds"] = HoldStore(state["redis"], s.lock_mode, s.hold_ttl_seconds)
         state["queue"] = QueueStore(state["redis"], s.queue_capacity, s.queue_rate_per_sec, s.queue_session_seconds)
