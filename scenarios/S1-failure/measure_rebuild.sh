@@ -7,7 +7,14 @@
 #       (기대 버전 = 앱 GET /의 version = app_image 태그. 1단계 Spike는 CT_TF_DIR=terraform/spike, spike.tfplan)
 # 환경변수: PROBE_PATH (기본 /. 프론트를 켠 구성에서는 /api/version)
 #           DATA_PATH  (기본 /api/concerts/1/seats = DB·Redis를 쓰는 경로. none이면 끔 — 자리표시자 앱)
-#           DATA_STREAK 데이터 경로 준비로 볼 연속 200 횟수 (기본 10)
+#           DATA_STREAK 데이터 경로 준비로 볼 연속 성공 횟수 (기본 10)
+#           DATA_MODE  seats(기본) | queue. queue = 대기열을 켠 구성용 (2026-12-05 추가):
+#                      좌석 조회는 입장하지 않은 요청에 403이라 준비 판정이 끝나지 않는다. 대신 한 번의 확인에서
+#                      GET /api/concerts (요청마다 DB) → 200 과 GET /api/queue/1/status (고정 UUID, Redis Lua + 배치 DB)
+#                      → 404 reason=not_in_queue 를 둘 다 받아야 성공으로 센다 (DATA_PATH는 쓰지 않음).
+#                      주의: 상태 확인은 대기열 입장 처리 Lua를 1회 돌린다. 재구축 직후라 대기자가 없어 영향 없음
+# 프론트를 켠 구성(지금 운영)에서는 PROBE_PATH=/api/version 이 필요하다 (/는 프론트로 가서 node가 없다)
+# 예 (5B 이후 운영 구성): PROBE_PATH=/api/version DATA_MODE=queue ./measure_rebuild.sh s1-rebuild-1 0.2.0-b95bdb0 s1.tfplan
 #
 # 기록 (Windows 시계, epoch ms):
 #   t0             apply 시작
@@ -34,6 +41,10 @@ probe_path="${PROBE_PATH:-/}"
 data_path="${DATA_PATH:-/api/concerts/1/seats}"
 [ "$data_path" = none ] || [[ "$data_path" =~ ^/[A-Za-z0-9/_.-]*$ ]] || { echo "DATA_PATH 형식 오류" >&2; exit 2; }
 data_streak="${DATA_STREAK:-10}"
+data_mode="${DATA_MODE:-seats}"
+case "$data_mode" in seats | queue) ;; *) echo "DATA_MODE는 seats|queue" >&2; exit 2 ;; esac
+# queue 모드의 고정 사용자 (줄 서지 않는 확인 전용 UUID)
+probe_user="00000000-0000-4000-8000-00000000c0de"
 [[ "$data_streak" =~ ^[1-9][0-9]?$ ]] || { echo "DATA_STREAK는 1~99" >&2; exit 2; }
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/../../tools/ct-env.sh"
@@ -89,7 +100,14 @@ while [ "$(now_ms)" -lt "$deadline" ]; do
   # 짝수일 때 버전 확인과 데이터 확인이 늘 서로 다른 한 web으로만 간다 (2026-12-03 시험 실행에서 확인)
   for _ in 1 2; do
     [ -n "$t_data_ready" ] && break
-    code=$(curl.exe -s -o /dev/null -w '%{http_code}' -m 2 "http://$lb_ip$data_path" 2>/dev/null || true)
+    if [ "$data_mode" = queue ]; then
+      c1=$(curl.exe -s -o /dev/null -w '%{http_code}' -m 2 "http://$lb_ip/api/concerts" 2>/dev/null || true)
+      b2=$(curl.exe -s -m 2 -H "X-User-Id: $probe_user" -w '\n%{http_code}' "http://$lb_ip/api/queue/1/status" 2>/dev/null || true)
+      code=fail
+      [ "$c1" = 200 ] && [ "${b2##*$'\n'}" = 404 ] && [[ "$b2" == *not_in_queue* ]] && code=200
+    else
+      code=$(curl.exe -s -o /dev/null -w '%{http_code}' -m 2 "http://$lb_ip$data_path" 2>/dev/null || true)
+    fi
     tsd=$(now_ms)
     if [ "$code" = 200 ]; then
       [ -z "$t_first_data_ok" ] && { t_first_data_ok=$tsd; echo "[$name] 데이터 경로 최초 200: +$(( (tsd - t0) / 1000 ))s"; }
@@ -116,7 +134,8 @@ done
   else echo "t_all_ready= (시간 내 전체 준비 안 됨, 확인된 노드 ${#seen[@]}/$web_count)"; fi
   if [ "$t_data_ready" = skip ]; then echo "data_path=none (측정 안 함)"
   else
-    echo "data_path=$data_path data_streak=$data_streak"
+    if [ "$data_mode" = queue ]; then echo "data_mode=queue (/api/concerts 200 + /api/queue/1/status 404 not_in_queue) data_streak=$data_streak"
+    else echo "data_path=$data_path data_streak=$data_streak"; fi
     if [ -n "$t_first_data_ok" ]; then
       echo "t_first_data_ok=$t_first_data_ok first_data_ok_s=$(python -c "print(round(($t_first_data_ok-$t0)/1000,1))") after_apply_s=$(python -c "print(round(($t_first_data_ok-$t_apply_done)/1000,1))")"
     else echo "t_first_data_ok= (시간 내 200 없음)"; fi
