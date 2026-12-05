@@ -11,6 +11,8 @@
 #   3. 확인 질문 ("reset" 입력. --yes면 생략: 사람이 대화에서 승인했을 때만 쓴다)
 #   4. db-1: 공연 1의 예매만 지운다. 큰 시드(S1, 공연 2 이후, tools/seed-large.sh)가 없으면 예전처럼
 #      TRUNCATE bookings RESTART IDENTITY, 있으면 DELETE FROM bookings WHERE concert_id = 1 (시드 예매는 남김, S1 지시서 3-3)
+#      + 시드 공연의 장부용 빈 좌석((7s + 공연) mod 10 ≥ 7) 예매도 지운다 (S1 db_ledger가 남긴 것. 남기면 다음 장부가
+#      앞 좌석에서 409만 받아 장애 구간 기록이 비게 된다, 2026-12-05). 한 트랜잭션, 지운 뒤 시드 수가 같은지 확인
 #      DB는 db-1 고정이다. S1 DB 승격(4단계) 뒤에는 reset을 쓰지 않는다 (5단계 재구축으로 복구)
 #   4-1. 현재 Redis 마스터: queue:* 키 삭제 (5단계 대기열: 순번·대기 줄·입장자·속도 버킷·줄 선 시각·매진 표시).
 #        선점 키가 0이 된 뒤(시험이 끝난 뒤)라 지운다. 특히 매진 표시가 남으면 다음 시험이 바로 매진으로 시작한다
@@ -40,7 +42,11 @@ die() { echo "reset-test-data: $*" >&2; exit 2; }
 psql_db() { ct_ssh db-1 "sudo -u postgres psql -d ticketing -At -v ON_ERROR_STOP=1"; }
 # 공연 1(시험용) 예매 수. 시드 공연(2 이후) 예매는 따로 센다
 bookings_count() { echo "SELECT count(*) FROM bookings WHERE concert_id = $concert;" | psql_db | tr -d '\r'; }
-seed_bookings_count() { echo "SELECT count(*) FROM bookings WHERE concert_id <> $concert;" | psql_db | tr -d '\r'; }
+# 시드 공연의 좌석 번호 s = seat_id - (공연 - 1) × 1000. 시드 예매는 (7s + 공연) mod 10 < 7 좌석에만 있고,
+# 나머지(≥ 7) 빈 좌석은 S1 장부(scenarios/S1-failure/db_ledger.py)가 쓴다 → 그 좌석의 예매 = 장부가 남긴 것
+ledger_cond="concert_id <> $concert AND (7 * (seat_id - (concert_id - 1) * 1000) + concert_id) % 10 >= 7"
+seed_bookings_count() { echo "SELECT count(*) FROM bookings WHERE concert_id <> $concert AND NOT ($ledger_cond);" | psql_db | tr -d '\r'; }
+ledger_bookings_count() { echo "SELECT count(*) FROM bookings WHERE $ledger_cond;" | psql_db | tr -d '\r'; }
 
 # hold:*, holdinfo:*, queue:* 키 수 ("<hold> <holdinfo> <queue>")
 # shellcheck disable=SC2016  # Redis VM에서 확장
@@ -107,14 +113,14 @@ hold_keys_checked() {
 show() {
   local hk h hi q
   hk=$(hold_keys_checked)
-  echo "예매(bookings): 공연 $concert $(bookings_count)건, 그 밖(큰 시드) $(seed_bookings_count)건"
+  echo "예매(bookings): 공연 $concert $(bookings_count)건, 큰 시드 $(seed_bookings_count)건, 장부가 남긴 것 $(ledger_bookings_count)건"
   read -r h hi q <<< "$hk"
   echo "Redis($redis_vm) 선점 키: hold:* ${h}개, holdinfo:* ${hi}개 / 대기열 키: queue:* ${q}개"
   echo "좌석(LB): $(seat_states)"
 }
 
 cmd_reset() {
-  local yes="$1" hk n before t0 st h hi q seed
+  local yes="$1" hk n before t0 st h hi q seed led
   show
   t0=$SECONDS
   while :; do
@@ -134,12 +140,15 @@ cmd_reset() {
     [ "$ans" = reset ] || die "취소"
   fi
   seed=$(seed_bookings_count)
-  if [ "$seed" = 0 ]; then
+  led=$(ledger_bookings_count)
+  if [ "$seed" = 0 ] && [ "$led" = 0 ]; then
     echo "TRUNCATE bookings RESTART IDENTITY;" | psql_db > /dev/null
   else
-    echo "DELETE FROM bookings WHERE concert_id = $concert;" | psql_db > /dev/null
+    printf '%s\n' "BEGIN;" "DELETE FROM bookings WHERE concert_id = $concert;" \
+      "DELETE FROM bookings WHERE $ledger_cond;" "COMMIT;" | psql_db > /dev/null
     [ "$(seed_bookings_count)" = "$seed" ] || die "시드 예매 수가 바뀌었다 ($seed → $(seed_bookings_count))"
-    echo "큰 시드 예매 ${seed}건은 그대로 둠 (공연 $concert만 지움)"
+    [ "$(ledger_bookings_count)" = 0 ] || die "지운 뒤에도 장부 예매가 남아 있다"
+    echo "큰 시드 예매 ${seed}건은 그대로 둠 (공연 $concert 예매와 장부가 남긴 예매 ${led}건을 지움)"
   fi
   [ "$(bookings_count)" = 0 ] || die "지운 뒤에도 공연 $concert 예매가 남아 있다"
   queue_reset
