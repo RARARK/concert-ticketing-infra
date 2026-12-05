@@ -14,7 +14,7 @@
 #                      → 404 reason=not_in_queue 를 둘 다 받아야 성공으로 센다 (DATA_PATH는 쓰지 않음).
 #                      주의: 상태 확인은 대기열 입장 처리 Lua를 1회 돌린다. 재구축 직후라 대기자가 없어 영향 없음
 # 프론트를 켠 구성(지금 운영)에서는 PROBE_PATH=/api/version 이 필요하다 (/는 프론트로 가서 node가 없다)
-# 예 (5B 이후 운영 구성): PROBE_PATH=/api/version DATA_MODE=queue ./measure_rebuild.sh s1-rebuild-1 0.2.0-b95bdb0 s1.tfplan
+# 예 (5B 이후 운영 구성): PROBE_PATH=/api/version DATA_MODE=queue ./measure_rebuild.sh s1-rebuild-1 0.2.1-de20d76 s1.tfplan
 #
 # 기록 (Windows 시계, epoch ms):
 #   t0             apply 시작
