@@ -9,7 +9,9 @@
 #   2. 선점 키가 남아 있으면 0이 될 때까지 기다린다 (TTL 만료. 최대 HOLD_WAIT_MAX초, 기본 330).
 #      키를 직접 지우지 않는다: 진행 중인 시험이 있으면 그 결과를 망가뜨리므로 기다리는 쪽이 안전하다
 #   3. 확인 질문 ("reset" 입력. --yes면 생략: 사람이 대화에서 승인했을 때만 쓴다)
-#   4. db-1: TRUNCATE bookings RESTART IDENTITY (공연·좌석 시드는 지우지 않는다)
+#   4. db-1: 공연 1의 예매만 지운다. 큰 시드(S1, 공연 2 이후, tools/seed-large.sh)가 없으면 예전처럼
+#      TRUNCATE bookings RESTART IDENTITY, 있으면 DELETE FROM bookings WHERE concert_id = 1 (시드 예매는 남김, S1 지시서 3-3)
+#      DB는 db-1 고정이다. S1 DB 승격(4단계) 뒤에는 reset을 쓰지 않는다 (5단계 재구축으로 복구)
 #   4-1. 현재 Redis 마스터: queue:* 키 삭제 (5단계 대기열: 순번·대기 줄·입장자·속도 버킷·줄 선 시각·매진 표시).
 #        선점 키가 0이 된 뒤(시험이 끝난 뒤)라 지운다. 특히 매진 표시가 남으면 다음 시험이 바로 매진으로 시작한다
 #   5. 확인: 예매 0, 좌석 1,000석 모두 A (좌석 스냅샷 TTL 1초라 최대 10초 재시도)
@@ -36,7 +38,9 @@ wait_max="${HOLD_WAIT_MAX:-330}"
 die() { echo "reset-test-data: $*" >&2; exit 2; }
 
 psql_db() { ct_ssh db-1 "sudo -u postgres psql -d ticketing -At -v ON_ERROR_STOP=1"; }
-bookings_count() { echo "SELECT count(*) FROM bookings;" | psql_db | tr -d '\r'; }
+# 공연 1(시험용) 예매 수. 시드 공연(2 이후) 예매는 따로 센다
+bookings_count() { echo "SELECT count(*) FROM bookings WHERE concert_id = $concert;" | psql_db | tr -d '\r'; }
+seed_bookings_count() { echo "SELECT count(*) FROM bookings WHERE concert_id <> $concert;" | psql_db | tr -d '\r'; }
 
 # hold:*, holdinfo:*, queue:* 키 수 ("<hold> <holdinfo> <queue>")
 # shellcheck disable=SC2016  # Redis VM에서 확장
@@ -103,14 +107,14 @@ hold_keys_checked() {
 show() {
   local hk h hi q
   hk=$(hold_keys_checked)
-  echo "예매(bookings): $(bookings_count)건"
+  echo "예매(bookings): 공연 $concert $(bookings_count)건, 그 밖(큰 시드) $(seed_bookings_count)건"
   read -r h hi q <<< "$hk"
   echo "Redis($redis_vm) 선점 키: hold:* ${h}개, holdinfo:* ${hi}개 / 대기열 키: queue:* ${q}개"
   echo "좌석(LB): $(seat_states)"
 }
 
 cmd_reset() {
-  local yes="$1" hk n before t0 st h hi q
+  local yes="$1" hk n before t0 st h hi q seed
   show
   t0=$SECONDS
   while :; do
@@ -129,8 +133,15 @@ cmd_reset() {
     read -r -p "예매 ${before}건을 모두 지운다 (공연·좌석은 유지). 계속하려면 reset 입력: " ans
     [ "$ans" = reset ] || die "취소"
   fi
-  echo "TRUNCATE bookings RESTART IDENTITY;" | psql_db > /dev/null
-  [ "$(bookings_count)" = 0 ] || die "TRUNCATE 뒤에도 예매가 남아 있다"
+  seed=$(seed_bookings_count)
+  if [ "$seed" = 0 ]; then
+    echo "TRUNCATE bookings RESTART IDENTITY;" | psql_db > /dev/null
+  else
+    echo "DELETE FROM bookings WHERE concert_id = $concert;" | psql_db > /dev/null
+    [ "$(seed_bookings_count)" = "$seed" ] || die "시드 예매 수가 바뀌었다 ($seed → $(seed_bookings_count))"
+    echo "큰 시드 예매 ${seed}건은 그대로 둠 (공연 $concert만 지움)"
+  fi
+  [ "$(bookings_count)" = 0 ] || die "지운 뒤에도 공연 $concert 예매가 남아 있다"
   queue_reset
   for _ in $(seq 1 10); do
     st=$(seat_states)
