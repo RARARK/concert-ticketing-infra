@@ -105,6 +105,20 @@ if [ "${lines:-0}" -lt "$min_lines" ]; then
   exit 4
 fi
 echo "[$name] probe 동작 확인: CSV ${lines}줄 (시작 후 $(( $(date +%s) - start_epoch ))s)"
+# 기준 구간에 대상 web의 응답이 있어야 한다 (2026-12-05 s6-W1p-1: web -replace 뒤 몇 분 동안 가상 라우터 LB가
+# web-2로만 보내 기준부터 web-1 응답 0 → 장애 주입이 서비스에 닿지 않아 무효). none 모드는 검사하지 않는다
+if [ "$mode" != none ]; then
+  # 같은 날 s6-W1p-2: 반대로 기준 구간 전부 web-1 → 장애 구간 실패가 부풀려짐. 대상 비율 20~80%만 진행 (2대 기준)
+  # grep -c는 0건이면 종료 코드 1 → 원격에서 || true (여기서 || echo 0을 쓰면 "0" 두 줄이 되어 비교가 깨진다)
+  hits=$(lg "grep -c -- '-$target,' ~/$csv || true" | tr -d '\r')
+  okn=$(lg "awk -F, 'NR > 1 && \$4 == 200' ~/$csv | wc -l" | tr -d '\r')
+  if ! [[ "$hits" =~ ^[0-9]+$ && "$okn" =~ ^[0-9]+$ ]] || [ "$okn" -lt 1 ] ||
+    [ $((hits * 100 / okn)) -lt "${MIN_SHARE:-20}" ] || [ $((hits * 100 / okn)) -gt "${MAX_SHARE:-80}" ]; then
+    echo "[$name] 중단: 기준 구간 $target 응답 ${hits}/${okn}회 (비율 ${MIN_SHARE:-20}~${MAX_SHARE:-80}% 밖, LB 분산이 치우침). 장애를 주입하지 않음" >&2
+    exit 4
+  fi
+  echo "[$name] 기준 구간 $target 응답 ${hits}/${okn}회"
+fi
 
 echo "[$name] 장애 주입: $inject"
 inj_line=$(act "$inject")
