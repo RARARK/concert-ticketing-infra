@@ -105,6 +105,7 @@ locals {
       "QUEUE_ENABLED=${var.queue_enabled}",
       "HOLD_TTL_SECONDS=${var.hold_ttl_seconds}",
       "QUEUE_SESSION_SECONDS=${var.queue_session_seconds}",
+      "REDIS_MASTER_CHECK_SECONDS=${var.redis_master_check_seconds}",
       "TRUSTED_PROXIES=${local.trusted_proxies}",
       "REDIS_URL=${local.redis_url}",
       "DATABASE_URL=${local.database_url}",

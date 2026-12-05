@@ -196,6 +196,17 @@ variable "hold_ttl_seconds" {
   }
 }
 
+variable "redis_master_check_seconds" {
+  description = "앱 REDIS_MASTER_CHECK_SECONDS (6단계 C안: worker마다 N초마다 Sentinel에 마스터 주소를 묻고 바뀌면 풀을 옮김, 0 = 끔). 2026-12-06 S1 R4(계획된 전환)에서 선점 손실 55 → 6건이라 운영 기본값 1. 실행 중인 web은 deploy-web.sh flags로 바꾼다"
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.redis_master_check_seconds >= 0 && var.redis_master_check_seconds <= 60 && floor(var.redis_master_check_seconds) == var.redis_master_check_seconds
+    error_message = "redis_master_check_seconds는 0~60 정수여야 한다 (deploy-web.sh flags와 같은 범위, 0 = 끔)."
+  }
+}
+
 variable "queue_session_seconds" {
   description = "앱 QUEUE_SESSION_SECONDS (입장 후 세션 유지 시간). app.env에 명시 (5B 지시서 2절)"
   type        = number

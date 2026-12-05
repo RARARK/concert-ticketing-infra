@@ -80,7 +80,7 @@ def check_5b(docs):
             sentinels = sentinels or s.group(1)
             assert s.group(1) == sentinels, f"{n}: web마다 Sentinel 목록이 다름"
             for k in ("REDIS_SENTINEL_MASTER=mymaster", "QUEUE_ENABLED=true", "HOLD_TTL_SECONDS=300",
-                      "QUEUE_SESSION_SECONDS=600"):
+                      "QUEUE_SESSION_SECONDS=600", "REDIS_MASTER_CHECK_SECONDS=1"):
                 assert re.search(rf"^{k}$", env, re.M), f"{n}: app.env에 {k} 없음"
     assert "replicaof " in file_of(docs["redis-2"], "/usr/local/sbin/provision.sh"), "redis-2 provision에 replicaof 없음"
     assert "replicaof " not in file_of(docs["redis-1"], "/usr/local/sbin/provision.sh"), "redis-1에 replicaof"
