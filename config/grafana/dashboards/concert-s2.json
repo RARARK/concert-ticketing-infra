@@ -1,7 +1,7 @@
 {
   "uid": "concert-s2",
   "title": "콘서트 티켓팅 — S2 측정",
-  "description": "4단계 개선 전·후 측정용 (config/grafana/build_dashboard.py로 생성, build d533e12889c8)",
+  "description": "4단계 개선 전·후 측정용 (config/grafana/build_dashboard.py로 생성, build 4521acbd1f04)",
   "tags": [
     "concert",
     "s2"
@@ -1813,7 +1813,7 @@
     {
       "type": "timeseries",
       "title": "Redis 역할 (1 = master)",
-      "description": "페일오버 때 redis-1 → 0, redis-2 → 1로 바뀐다. 둘 다 1인 구간 = 옛 마스터가 아직 강등 전",
+      "description": "페일오버 때 redis-1 → 0, redis-2 → 1로 바뀐다. 둘 다 1인 구간 = 옛 마스터가 아직 강등 전. 클라우드에서는 Prometheus 대상 라벨 role=redis와 겹쳐 exporter 라벨이 exported_role로 바뀐다 (로컬은 role)",
       "id": 33,
       "datasource": {
         "type": "prometheus",
@@ -1861,7 +1861,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (instance_name) (redis_instance_info{role=\"master\"}) or 0 * max by (instance_name) (redis_up)",
+          "expr": "max by (instance_name) (redis_instance_info{role=\"master\"} or redis_instance_info{exported_role=\"master\"}) or 0 * max by (instance_name) (redis_up)",
           "legendFormat": "{{instance_name}}",
           "range": true
         }

@@ -207,10 +207,10 @@ def build() -> dict:
     # node_exporter textfile. 지표 이름은 2026-12-05 로컬(redis 7.0 복제 1쌍, postgres 16)에서 exporter를 긁어 확인
     panels.append(row("가용성 (Redis 복제·Sentinel 대상, PostgreSQL 복제, 백업)", y)); y += 1
     panels += [
-        ts("Redis 역할 (1 = master)", [("max by (instance_name) (redis_instance_info{role=\"master\"}) "
+        ts("Redis 역할 (1 = master)", [("max by (instance_name) (redis_instance_info{role=\"master\"} or redis_instance_info{exported_role=\"master\"}) "
                                          "or 0 * max by (instance_name) (redis_up)", "{{instance_name}}")],
            0, y, w=6, max_=1,
-           desc="페일오버 때 redis-1 → 0, redis-2 → 1로 바뀐다. 둘 다 1인 구간 = 옛 마스터가 아직 강등 전"),
+           desc="페일오버 때 redis-1 → 0, redis-2 → 1로 바뀐다. 둘 다 1인 구간 = 옛 마스터가 아직 강등 전. 클라우드에서는 Prometheus 대상 라벨 role=redis와 겹쳐 exporter 라벨이 exported_role로 바뀐다 (로컬은 role)"),
         ts("Redis 연결 클라이언트", [("redis_connected_clients", "{{instance_name}}")], 6, y, w=6,
            lines=[(256, "red")], soft_max=300,
            desc="점선 256 = 앱 풀 한도(web 2 × worker 2 × 64). 페일오버 뒤 재연결이 몰릴 때 본다 (5B 4-3, 결과 2-2)"),
