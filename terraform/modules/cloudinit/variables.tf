@@ -42,3 +42,9 @@ variable "script_vars" {
   type        = any
   default     = {}
 }
+
+variable "metadata_block" {
+  description = "true면 root가 아닌 프로세스의 가상 라우터 메타데이터(80)·비밀번호 서버(8080) 접속을 ufw로 거부한다 (S1 user_data 노출 완화)"
+  type        = bool
+  default     = true
+}

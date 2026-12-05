@@ -8,6 +8,7 @@
 # 사용: bash tests/cloudinit/render.sh [web_count] [덤프 디렉터리]   (기본 2, 덤프 안 함)
 #       REPLICAS=false 를 주면 5B 복제본(redis-2·db-2·Sentinel)을 끈 구성으로 렌더링한다.
 #       FRONTEND_IMAGE=<이미지> 를 주면 프론트를 켠 구성(경로 분리)으로 렌더링한다.
+#       METADATA_BLOCK=false 를 주면 user_data 노출 완화(비root 메타데이터 차단)를 끈 구성으로 렌더링한다.
 #       덤프에는 가짜 비밀번호만 들어간다. 저장소 밖(임시 디렉터리)에 둔다.
 set -euo pipefail
 
@@ -40,6 +41,6 @@ TF
 
 cd "$work/terraform"
 terraform init -input=false -no-color > /dev/null
-terraform plan -input=false -no-color -var-file=fake.tfvars -var "web_count=$web_count" -var "name_prefix=render-test" -var "frontend_image=${FRONTEND_IMAGE:-}" -var "redis_replica_enabled=${REPLICAS:-true}" -var "db_replica_enabled=${REPLICAS:-true}" -out=render.tfplan > /dev/null
+terraform plan -input=false -no-color -var-file=fake.tfvars -var "web_count=$web_count" -var "name_prefix=render-test" -var "frontend_image=${FRONTEND_IMAGE:-}" -var "redis_replica_enabled=${REPLICAS:-true}" -var "db_replica_enabled=${REPLICAS:-true}" -var "metadata_block_enabled=${METADATA_BLOCK:-true}" -out=render.tfplan > /dev/null
 terraform show -json render.tfplan > "$work/plan.json"
 python3 "$repo/tests/cloudinit/check.py" "$work/plan.json" "$repo/terraform/modules/cloudinit/scripts/lib.sh" ${2:+"$2"}

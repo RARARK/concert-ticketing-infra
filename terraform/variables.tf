@@ -248,6 +248,12 @@ variable "k6_version" {
   default     = "v2.4.0"
 }
 
+variable "metadata_block_enabled" {
+  description = "모든 VM에서 root가 아닌 프로세스(앱 컨테이너 포함)의 가상 라우터 메타데이터(80, user_data에 비밀번호)·비밀번호 서버(8080) 접속을 ufw owner match로 거부한다 (S1 user_data 노출 완화). root(cloud-init)는 그대로 읽는다. false면 이전과 같음"
+  type        = bool
+  default     = true
+}
+
 variable "redis_replica_enabled" {
   description = "redis-2(복제본) + Sentinel 3개(redis-1·redis-2·web-1)와 앱 Sentinel 모드 (5B). false면 2A 구성(redis-1 단독, 앱 REDIS_URL 직접 연결)"
   type        = bool

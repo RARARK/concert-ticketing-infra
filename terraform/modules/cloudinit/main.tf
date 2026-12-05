@@ -17,6 +17,7 @@ locals {
     ssh_public_keys = var.ssh_public_keys
     apt_mirror      = var.apt_mirror
     ufw_rules       = local.ufw_rules
+    metadata_block  = var.metadata_block
     lib             = local.lib
     files           = local.files
     script          = local.script

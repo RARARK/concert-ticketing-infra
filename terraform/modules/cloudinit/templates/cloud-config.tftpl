@@ -33,6 +33,12 @@ write_files:
   - path: /etc/provision/ufw.rules
     permissions: '0644'
     content: ${jsonencode(ufw_rules)}
+%{ if metadata_block ~}
+  # 있으면 setup_ufw가 비root의 메타데이터 접근을 막는다 (lib.sh block_metadata)
+  - path: /etc/provision/metadata-block
+    permissions: '0644'
+    content: "on\n"
+%{ endif ~}
   - path: /usr/local/lib/provision-lib.sh
     permissions: '0644'
     content: ${jsonencode(lib)}

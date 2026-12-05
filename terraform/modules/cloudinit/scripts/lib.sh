@@ -28,8 +28,40 @@ setup_ufw() {
     case "$port" in '' | '#'*) continue ;; esac
     ufw allow proto "$proto" from "$from" to any port "$port" > /dev/null || return 1
   done < /etc/provision/ufw.rules
+  if [ -f /etc/provision/metadata-block ]; then
+    block_metadata || return 1
+  fi
   ufw --force enable > /dev/null || return 1
+  if [ -f /etc/provision/metadata-block ]; then
+    iptables -S ufw-before-output | grep -q -- '-m owner ! --uid-owner 0' || { echo "metadata: 차단 규칙이 적용되지 않음" >&2; return 1; }
+  fi
   ufw status numbered
+}
+
+# user_data 노출 완화 (S1 지시서 6-2, 2026-12-05 web-2에서 손으로 시험).
+# user_data에는 비밀번호가 들어 있고, 가상 라우터 메타데이터(http://<게이트웨이>/latest/user-data)는 인증이 없어
+# VM 안의 아무 프로세스나(Docker host network의 비루트 앱 컨테이너 포함) 읽었다 (5B: HTTP 200).
+# ufw before.rules의 ufw-before-output에 owner match 규칙을 넣어 root가 아닌 프로세스의 가상 라우터 80(메타데이터)·
+# 8080(비밀번호 서버) 접속을 거부한다. root(cloud-init)는 그대로 읽는다. ufw가 부팅마다 이 파일을 읽어 규칙이 유지된다.
+# DNS(53)·외부 접속(목적지가 게이트웨이가 아님)은 영향 없음. 시험 결과: 앱(UID 10001)·ubuntu 거부, root 200, healthz 정상.
+# 가상 라우터 = 기본 게이트웨이. DHCP 리스의 서버 주소가 있으면 같아야 한다 (다르면 어느 쪽을 막을지 몰라 실패).
+block_metadata() {
+  local gw srv rule f=/etc/ufw/before.rules
+  gw=$(ip -4 route show default | awk '{ for (i = 1; i < NF; i++) if ($i == "via") { print $(i + 1); exit } }')
+  [[ "$gw" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || { echo "metadata: 기본 게이트웨이를 찾지 못함" >&2; return 1; }
+  srv=$(sed -n 's/^SERVER_ADDRESS=//p' /run/systemd/netif/leases/* 2> /dev/null | head -1)
+  if [ -n "$srv" ] && [ "$srv" != "$gw" ]; then
+    echo "metadata: 게이트웨이 $gw 와 DHCP 서버 $srv 가 다름" >&2
+    return 1
+  fi
+  rule="-A ufw-before-output -d $gw/32 -p tcp -m multiport --dports 80,8080 -m owner ! --uid-owner 0 -j REJECT --reject-with tcp-reset"
+  if ! grep -qxF -- "$rule" "$f"; then
+    # *filter 섹션의 마지막 COMMIT 앞에 넣는다 (before.rules는 *filter 하나)
+    awk -v r="$rule" '{ l[NR] = $0 } $0 == "COMMIT" { last = NR }
+      END { if (!last) exit 1; for (i = 1; i <= NR; i++) { if (i == last) print r; print l[i] } }' "$f" > "$f.new" || return 1
+    cp -p "$f" "$f.orig" && cat "$f.new" > "$f" && rm -f "$f.new" || return 1
+  fi
+  echo "metadata: $gw tcp 80·8080 비root 거부 (ufw before.rules)"
 }
 
 # 외부 접속 대기: 5초 간격, 최대 10분. HTTP 응답이 오기만 하면 된다 (상태 코드 무관)

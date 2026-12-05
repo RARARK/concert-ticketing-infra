@@ -93,6 +93,23 @@ def check_5b(docs):
     print(f"    5B: Sentinel {sentinel_hosts} 마스터 {monitors.pop()[1]}, 앱 REDIS_SENTINELS={sentinels}")
 
 
+def check_metadata_block(docs, lib):
+    """user_data 노출 완화 (S1): 기본은 모든 VM에 표시 파일, METADATA_BLOCK=false면 어느 VM에도 없음.
+    lib.sh의 setup_ufw가 표시 파일을 보고 block_metadata를 부르고, 규칙은 비root(owner ≠ 0)·80·8080 거부여야 한다."""
+    import os
+    want = os.environ.get("METADATA_BLOCK", "true") != "false"
+    have = sorted(n for n, d in docs.items() if file_of(d, "/etc/provision/metadata-block") is not None)
+    if want:
+        assert have == sorted(docs), f"메타데이터 차단 표시 파일이 없는 VM: {sorted(set(docs) - set(have))}"
+    else:
+        assert not have, f"METADATA_BLOCK=false인데 표시 파일이 있음: {have}"
+    for s in ("block_metadata || return 1", "--dports 80,8080", "-m owner ! --uid-owner 0", "ufw-before-output"):
+        assert s in lib, f"lib.sh에 '{s}' 없음"
+    for n, d in docs.items():
+        assert "block_metadata" in file_of(d, "/usr/local/lib/provision-lib.sh"), f"{n}: 렌더링된 lib에 block_metadata 없음"
+    print(f"    메타데이터 차단: {'모든 VM ' + str(len(have)) + '대' if want else '끔'}")
+
+
 def dump(out_dir, name, user_data):
     import os
     os.makedirs(out_dir, exist_ok=True)
@@ -116,6 +133,7 @@ def main(plan_path, lib_path, out_dir=None):
             if out_dir:
                 dump(out_dir, name, r["user_data"])
     check_5b(docs)
+    check_metadata_block(docs, lib)
     # 사람 확인용 요약: ufw 규칙
     for name, doc in docs.items():
         rules = next(f["content"] for f in doc["write_files"] if f["path"] == "/etc/provision/ufw.rules")

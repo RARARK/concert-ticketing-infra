@@ -20,3 +20,4 @@ ssh_public_keys = [
 # web_count    = 2               # S2 확장 실험 때 3
 # apt_mirror   = "http://mirror.kakao.com/ubuntu/"
 # lb_algorithm = "roundrobin"
+# metadata_block_enabled = true # 비root의 메타데이터(user_data) 접근 거부

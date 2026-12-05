@@ -125,6 +125,7 @@ module "cloudinit_web" {
   role            = "web"
   ssh_public_keys = var.ssh_public_keys
   apt_mirror      = var.apt_mirror
+  metadata_block  = var.metadata_block_enabled
 
   # 8080(HAProxy) ← 가상 라우터, 8000(앱)·8081(프론트) ← web 슬롯(HAProxy backup 경로),
   # 8000(앱 /metrics)·8405(HAProxy 지표) ← monitoring, (web-1) 26379 Sentinel
@@ -187,6 +188,7 @@ module "cloudinit_redis" {
   role            = "redis"
   ssh_public_keys = var.ssh_public_keys
   apt_mirror      = var.apt_mirror
+  metadata_block  = var.metadata_block_enabled
   ufw_rules       = local.ufw_redis
 
   files = concat([{
@@ -213,6 +215,7 @@ module "cloudinit_db" {
   role            = "db"
   ssh_public_keys = var.ssh_public_keys
   apt_mirror      = var.apt_mirror
+  metadata_block  = var.metadata_block_enabled
   ufw_rules       = concat(local.ufw_common, local.ufw_from_web_slots[5432], local.ufw_db_peers)
 
   files = [
@@ -263,6 +266,7 @@ module "cloudinit_db_replica" {
   role            = "db_replica"
   ssh_public_keys = var.ssh_public_keys
   apt_mirror      = var.apt_mirror
+  metadata_block  = var.metadata_block_enabled
   ufw_rules       = concat(local.ufw_common, local.ufw_from_web_slots[5432], local.ufw_db_peers)
 
   files = [
@@ -315,6 +319,7 @@ module "cloudinit_monitoring" {
   role            = "monitoring"
   ssh_public_keys = var.ssh_public_keys
   apt_mirror      = var.apt_mirror
+  metadata_block  = var.metadata_block_enabled
   ufw_rules       = local.ufw_common # Prometheus·Grafana·exporter는 127.0.0.1에서만 듣고 SSH 터널로 본다
 
   files = concat(
@@ -386,6 +391,7 @@ module "cloudinit_loadgen" {
   role            = "loadgen"
   ssh_public_keys = var.ssh_public_keys
   apt_mirror      = var.apt_mirror
+  metadata_block  = var.metadata_block_enabled
   ufw_rules       = local.ufw_common
 
   script_vars = {

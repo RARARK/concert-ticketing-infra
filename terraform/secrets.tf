@@ -2,7 +2,8 @@
 #   - state(커밋 금지), CloudStack user_data
 #   - user_data는 VM 안 파일(/var/lib/cloud/instance/user-data.txt)은 root만 읽지만, 메타데이터 주소(가상 라우터
 #     http://<게이트웨이>/latest/user-data)로는 root가 아닌 프로세스와 앱 컨테이너도 읽는다 (2026-12-05 web 앱
-#     컨테이너에서 HTTP 200 확인). 완화(비root의 메타데이터 접근 차단)는 6~7단계 항목, 그때까지는 한계로 기록
+#     컨테이너에서 HTTP 200 확인). 완화: metadata_block_enabled(기본 true)가 비root의 메타데이터 접근을 ufw로 거부한다
+#     (modules/cloudinit/scripts/lib.sh block_metadata, S1). root는 여전히 읽는다 (근본 해결인 비밀 저장소는 범위 밖)
 #   - docker inspect 환경변수 (web)
 #   - 5B: Redis·Sentinel 설정 파일(root만, 페일오버 뒤 Redis CONFIG REWRITE가 redis.conf 본문에 requirepass·masterauth를
 #     다시 씀), PostgreSQL .pgpass(0600, 복제·백업·exporter 사용자), exporter 환경 파일(monitoring, root만)
