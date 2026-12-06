@@ -250,7 +250,7 @@ def scenario_flow():
     rows = [
         ("web 앱 멈춤", ["docker pause", "web-1 앱"], ["HAProxy /healthz", "inter 1s × fall 2", "3.3~3.4초"], ["같은 web HAProxy가", "다른 web 앱으로"], ["probe 0.5초 · 2초", "에러율 0.8%"], ["inter 2s → 1s", "(Terraform 기본값)"]),
         ("Redis 마스터", ["stop · VM 정지 ·", "SIGSTOP · FAILOVER"], ["Sentinel 3개", "down-after 5초", "quorum 2"], ["복제본 승격 6.1~8.4초", "앱은 Sentinel에 질문", "+ 1초마다 마스터 확인"], ["장부 RPO 0 /", "계획 전환 55 → 6"], ["포스트모템:", "조용한 선점 손실"]),
-        ("DB 프라이머리", ["db-1 VM 정지"], ["사람이 알아챔", "(503·백업 실패 지표)", "+97.8초"], ["db-promote.sh:", "fence → pg_promote", "→ deploy-web db-host"], ["RTO 153/157초", "RPO 0, 에러율 18.9%"], ["개선 후보:", "Grafana 알림"]),
+        ("DB 프라이머리", ["db-1 VM 정지"], ["사람이 알아챔", "(503·백업 실패 지표)", "+97.8초"], ["db-promote.sh:", "fence → pg_promote", "→ deploy-web db-host"], ["RTO 153/157초", "RPO 0, 에러율 58.8%"], ["개선 후보:", "Grafana 알림"]),
     ]
     xs = [20, 170, 370, 570, 790, 990]
     for i, h in enumerate(["계층"] + steps):
