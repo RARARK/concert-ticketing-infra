@@ -6,6 +6,7 @@
 
 - **리포트:** [`docs/REPORT.md`](docs/REPORT.md) (PDF: [`docs/REPORT.pdf`](docs/REPORT.pdf), 내용 동일)
 - **AI 활용 기록:** [`ai-log.md`](ai-log.md) · **오픈소스와 라이선스:** [`THIRD_PARTY.md`](THIRD_PARTY.md)
+- **시연 영상:** 제출 zip의 `demo-video.mp4` (공개 저장소에는 올리지 않음). 예매 → 같은 좌석 동시 선점 → web 앱 멈춤 중 예매 → 1,000명 오픈(대기열 → 매진) → Grafana
 
 ## 개요
 
@@ -89,9 +90,12 @@ tools/tf-safe.sh terraform plan -destroy -out=destroy.tfplan
 tools/tf-safe.sh terraform apply destroy.tfplan
 ```
 
-### 리포트 PDF 다시 만들기
+### 도식·리포트 PDF
+
+제출한 `docs/REPORT.pdf`는 `docs/REPORT.md`를 바탕으로 별도로 만든 확정본이다.
 
 ```bash
-python docs/diagrams/build_diagrams.py   # 도식
-python tools/md2pdf.py                   # docs/REPORT.md → docs/REPORT.pdf (Edge headless)
+python docs/diagrams/build_diagrams.py   # 도식 SVG 다시 만들기
 ```
+
+`tools/md2pdf.py`(Edge headless)는 초안 확인용 변환기다. 실행하면 `docs/REPORT.pdf`를 다른 스타일로 덮어쓰므로 확정본을 바꿀 때만 쓴다.
