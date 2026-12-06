@@ -6,7 +6,7 @@
 개인정보가 들어가므로 저장소 밖에 두고 출력 PDF도 저장소 밖에 만든다. 본문은 표지 없는 PDF와 같다.
 지원하는 Markdown: 제목(#~####), 문단, 굵게(**), 인라인 코드(`), 링크, 이미지(한 줄에 이미지만 있으면 번호 붙은 그림,
 ![설명](경로 "wide")면 가로 방향 쪽 한 장), 표(|), 목록(-, 1.; 들여쓰기 2단),
-인용(>), 코드 블록(```), 가로줄(---). 리포트가 쓰는 범위만 다룬다.
+인용(>), 코드 블록(```), 가로줄(---), 앵커 줄(<a id="..."></a>, 다음 제목의 id가 됨). 리포트가 쓰는 범위만 다룬다.
 이미지·링크 경로는 입력 파일 위치 기준이고, HTML을 입력과 같은 폴더에 임시로 만들어 상대 경로가 그대로 맞게 한다.
 """
 import html
@@ -135,6 +135,7 @@ def convert(md):
     out, i, h2_seen = [], 0, False
     para = []
     fig_no = [0]
+    anchor = [None]  # <a id> 줄에서 받아 다음 제목에 붙일 id
 
     def flush():
         if para:
@@ -153,6 +154,12 @@ def convert(md):
             out.append("<pre><code>" + html.escape("\n".join(buf)) + "</code></pre>")
             i = j + 1
             continue
+        am = re.match(r'^<a id="([^"]+)"></a>\s*$', ln.strip())
+        if am:  # 목차 링크용 앵커 줄: 글자로 찍지 않고 바로 다음 제목의 id로 붙인다(쪽 나눔 뒤로 함께 가게)
+            flush()
+            anchor[0] = am.group(1)
+            i += 1
+            continue
         m = re.match(r"^(#{1,4}) (.*)$", ln)
         if m:
             flush()
@@ -160,7 +167,9 @@ def convert(md):
             cls = ""
             if n == 2 and not h2_seen and not FIRST_H2_BREAK:
                 cls, h2_seen = ' class="first"', True
-            out.append(f"<h{n}{cls}>{inline(m.group(2))}</h{n}>")
+            idattr = f' id="{html.escape(anchor[0])}"' if anchor[0] else ""
+            anchor[0] = None
+            out.append(f"<h{n}{cls}{idattr}>{inline(m.group(2))}</h{n}>")
             i += 1
             continue
         fm = re.match(r'^!\[([^\]]*)\]\(([^)\s]+)(?: "(wide)")?\)\s*$', ln.strip())
@@ -229,7 +238,7 @@ def keep_with_next(out):
         head = cur.startswith(("<h3", "<h4")) or re.fullmatch(r"<p><strong>[^<]{1,60}</strong>[^<]{0,40}</p>", cur)
         if head and i + 1 < len(out):
             nxt = out[i + 1]
-            long_table = nxt.startswith("<table") and nxt.count("<tr>") > 9
+            long_table = (nxt.startswith("<table") and nxt.count("<tr>") > 9) or nxt.count("<li>") > 15  # 긴 목록(목차 등)도 묶지 않음
             if ' wide"' in nxt[:40]:  # 가로 쪽 그림이면 소제목도 그 쪽으로 함께 옮긴다
                 # 바로 앞이 장 제목(h2)뿐이면 그것도 함께(장 제목만 있는 빈 쪽 방지)
                 pre = res.pop() if res and res[-1].startswith("<h2") else ""
