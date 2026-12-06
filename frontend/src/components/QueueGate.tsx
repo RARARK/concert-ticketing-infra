@@ -10,6 +10,8 @@ import { api, ApiError, type QueueState } from "../api";
 import { describe } from "./ErrorNotice";
 
 const RETRY_MS = 5000;
+const QUICK_RETRY_MS = 1000; // 처음 몇 번의 실패는 1초 뒤 조용히 다시 시도
+const SHOW_ERROR_AFTER = 3; // 연속 3번 실패해야 화면에 알린다
 
 const ReenterContext = createContext<() => void>(() => {});
 
@@ -32,6 +34,7 @@ export default function QueueGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0; // 연속 실패 수. 일시적인 끊김(가상 라우터 구간 등)은 조용히 다시 시도하고, 계속될 때만 알린다
     const step = async (enter: boolean) => {
       try {
         let st: QueueState;
@@ -46,6 +49,7 @@ export default function QueueGate({ children }: { children: ReactNode }) {
           }
         }
         if (stopped) return;
+        failures = 0;
         setError(null);
         setQ(st);
         if (st.state === "waiting") {
@@ -53,8 +57,9 @@ export default function QueueGate({ children }: { children: ReactNode }) {
         }
       } catch (e) {
         if (stopped) return;
-        setError(e);
-        timer = setTimeout(() => void step(enter), RETRY_MS);
+        failures += 1;
+        if (failures >= SHOW_ERROR_AFTER) setError(e);
+        timer = setTimeout(() => void step(enter), failures < SHOW_ERROR_AFTER ? QUICK_RETRY_MS : RETRY_MS);
       }
     };
     setQ(null);

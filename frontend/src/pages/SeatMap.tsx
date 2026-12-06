@@ -44,7 +44,9 @@ export default function SeatMap() {
     // 이전 ETag로 If-None-Match → 304면 같은 객체를 돌려받아 다시 그리지 않음
     queryFn: ({ queryKey }) => fetchSeats(concertId, qc.getQueryData<SeatsData>(queryKey)),
     refetchInterval: POLL_MS,
-    retry: false,
+    // 일시적인 끊김은 한 번 더 시도 (403 not_admitted는 다시 줄 서기로 처리하므로 재시도하지 않음)
+    retry: (count, e) => count < 1 && !isNotAdmitted(e),
+    retryDelay: 500,
   });
 
   const myHolds = useMyHolds();
