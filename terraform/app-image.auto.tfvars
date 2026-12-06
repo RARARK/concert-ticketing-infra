@@ -6,4 +6,4 @@
 #   REDIS_MASTER_CHECK_SECONDS, 기본 0 = 끔 = 이전 동작). digest sha256:c8a61baf58fe8c55360929f4ee48ebb15e839fe413db0232db242cf0f438d3f4
 #   (docs/private/stage6-app-result.md 5-4, ghcr에서 같은 값 확인). 재구축 전까지 VM은 0.2.0-b95bdb0이라 deploy-web.sh check가 불일치를 보인다
 app_image      = "ghcr.io/rarark/concert-ticketing-app:0.2.1-de20d76"
-frontend_image = "ghcr.io/rarark/concert-ticketing-frontend:0.1.0-c5dc286"
+frontend_image = "ghcr.io/rarark/concert-ticketing-frontend:0.2.1-fc42a3f"
