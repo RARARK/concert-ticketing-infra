@@ -16,14 +16,13 @@
 
 | 이름 | 버전 | 라이선스 | 출처 | 용도 |
 |---|---|---|---|---|
-| Python (Docker 공식 이미지) | 3.12.16-slim-bookworm | PSF-2.0 (이미지 내 OS 패키지는 각자 라이선스) | https://hub.docker.com/_/python | Spike 앱 베이스 이미지 |
+| Python (Docker 공식 이미지) | 3.12.16-slim-trixie (처음 bookworm, CRITICAL 때문에 교체) | PSF-2.0 (이미지 내 OS 패키지는 각자 라이선스) | https://hub.docker.com/_/python | Spike 앱 베이스 이미지 |
 | FastAPI | 0.165.0 | MIT | https://github.com/fastapi/fastapi | Spike 앱 |
 | Uvicorn | 0.55.0 | BSD-3-Clause | https://github.com/encode/uvicorn | ASGI 서버 |
 | Gunicorn | 27.0.1 | MIT | https://github.com/benoitc/gunicorn | 프로세스 관리 |
 | uvicorn-worker | 0.4.0 | BSD-3-Clause | https://github.com/Kludex/uvicorn-worker | Gunicorn용 Uvicorn worker |
 | k6 | v2.4.0 | AGPL-3.0 | https://github.com/grafana/k6 | 부하 생성 (수정·배포 없이 도구로 실행만 함) |
 | Docker Engine (Ubuntu `docker.io` 패키지) | 29.1.3-0ubuntu3~24.04.2 (2026-12-01 설치, Ubuntu 저장소 버전이라 재설치 시 바뀔 수 있음) | Apache-2.0 | https://packages.ubuntu.com/noble/docker.io | VM 컨테이너 런타임 |
-
 | pytest | 9.2.0 | MIT | https://github.com/pytest-dev/pytest | Spike 앱 단위 테스트 |
 | httpx2 | 2.17.0 | BSD-3-Clause | https://pypi.org/project/httpx2/ | FastAPI TestClient용 HTTP 클라이언트 |
 
@@ -55,10 +54,10 @@ FastAPI 의존성(Starlette, Pydantic 등)은 `terraform/spike/app/requirements.
 | HAProxy (Docker 공식 이미지) | haproxy:3.4.9 (3.4 LTS) | GPL-2.0 (일부 LGPL-2.1) | https://hub.docker.com/_/haproxy | web의 2단 LB (자기 앱 우선 + backup), Prometheus exporter 내장 |
 | Prometheus (이미지) | prom/prometheus:v3.16.0 | Apache-2.0 | https://github.com/prometheus/prometheus | 지표 수집 |
 | Grafana (이미지) | grafana/grafana:13.3.2 | AGPL-3.0 | https://github.com/grafana/grafana | 지표 시각화 (수정·배포 없이 실행만 함) |
-| Prometheus node_exporter (Ubuntu `prometheus-node-exporter` 패키지) | Ubuntu 24.04 저장소 버전 (설치 후 기록) | Apache-2.0 | https://packages.ubuntu.com/noble/prometheus-node-exporter | 노드 지표 |
-| Redis (Ubuntu `redis-server` 패키지) | 7.0.x (설치 후 기록) | BSD-3-Clause | https://packages.ubuntu.com/noble/redis-server | 2A 단일 구성, 5B 복제 (redis-1·redis-2) |
-| PostgreSQL (Ubuntu `postgresql-16` 패키지) | 16.x (설치 후 기록) | PostgreSQL License | https://packages.ubuntu.com/noble/postgresql-16 | 2A 단일 구성, 5B 스트리밍 복제·pg_dump 백업 (db-1·db-2) |
-| Redis Sentinel (Ubuntu `redis-sentinel` 패키지) | 7.0.x (Ubuntu 24.04 `5:7.0.15-1ubuntu0.24.04.5`, 2026-12-05 컨테이너 확인. 설치 후 기록) | BSD-3-Clause | https://packages.ubuntu.com/noble/redis-sentinel | 5B Redis 자동 페일오버 (redis-1·redis-2·web-1) |
+| Prometheus node_exporter (Ubuntu `prometheus-node-exporter` 패키지) | Ubuntu 24.04 noble 저장소 버전 (2026-12-03~05 설치, 정확한 패키지 버전 미기록) | Apache-2.0 | https://packages.ubuntu.com/noble/prometheus-node-exporter | 노드 지표 |
+| Redis (Ubuntu `redis-server` 패키지) | 7.0.15 (Ubuntu 24.04 `5:7.0.15-1ubuntu0.24.04.5`) | BSD-3-Clause (7.2 이하) | https://packages.ubuntu.com/noble/redis-server | 2A 단일 구성, 5B 복제 (redis-1·redis-2) |
+| PostgreSQL (Ubuntu `postgresql-16` 패키지) | 16.x (Ubuntu 24.04 noble 저장소, 2026-12-03~05 설치, 정확한 마이너 버전 미기록) | PostgreSQL License | https://packages.ubuntu.com/noble/postgresql-16 | 2A 단일 구성, 5B 스트리밍 복제·pg_dump 백업 (db-1·db-2) |
+| Redis Sentinel (Ubuntu `redis-sentinel` 패키지) | 7.0.15 (Ubuntu 24.04 `5:7.0.15-1ubuntu0.24.04.5`, 2026-12-05 확인) | BSD-3-Clause | https://packages.ubuntu.com/noble/redis-sentinel | 5B Redis 자동 페일오버 (redis-1·redis-2·web-1) |
 | redis_exporter (이미지) | oliver006/redis_exporter:v1.99.0 | MIT | https://github.com/oliver006/redis_exporter | 5B Redis 지표 (monitoring VM 컨테이너) |
 | postgres_exporter (이미지) | prometheuscommunity/postgres-exporter:v0.21.1 | Apache-2.0 | https://github.com/prometheus-community/postgres_exporter | 5B PostgreSQL 지표 (monitoring VM 컨테이너) |
 
@@ -73,14 +72,6 @@ FastAPI 의존성(Starlette, Pydantic 등)은 `terraform/spike/app/requirements.
 | Ubuntu (이미지) | ubuntu:24.04 | 이미지 안 패키지별 | https://hub.docker.com/_/ubuntu | 5B 로컬 확인: `redis-server`·`redis-sentinel`·`postgresql-16` 패키지 구성(Sentinel 페일오버·CONFIG REWRITE, pg_basebackup·백업 스크립트) 시험. 저장소 코드에서는 쓰지 않음 |
 | PostgreSQL (이미지) | postgres:16 | PostgreSQL License | https://hub.docker.com/_/postgres | 5B 로컬 확인: postgres_exporter 지표 이름 확인. 저장소 코드에서는 쓰지 않음 |
 | curl (이미지) | curlimages/curl:8.11.1 | curl License | https://github.com/curl/docker | 5B 로컬 확인: exporter `/metrics` 조회. 저장소 코드에서는 쓰지 않음 |
-
-(이후 추가 예정: FastAPI, Uvicorn, Gunicorn, SQLAlchemy, React, Vite, Nginx, HAProxy, keepalived, k6, Prometheus, Grafana, exporters, Trivy 등)
-
-## 주의
-
-- Redis는 7.4부터 라이선스가 바뀌었으므로, 실제 설치 버전을 확인해 해당 버전의 라이선스를 기재한다.
-- GPL·AGPL 계열은 사용 조건을 확인한다.
-- 라이선스는 각 프로젝트의 LICENSE 파일로 최종 확인한다.
 
 ### 3단계 앱 MVP (`app/`)
 
@@ -104,10 +95,20 @@ FastAPI·Uvicorn·Gunicorn·uvicorn-worker·pytest·httpx2는 1단계 Spike와 �
 | React / React DOM | 19.3.1 | MIT | https://github.com/facebook/react | 화면 (scheduler 0.28.0 포함) |
 | TanStack Query (react-query, query-core) | 5.108.4 | MIT | https://github.com/TanStack/query | 좌석 상태 폴링(1.5초)·요청 상태 관리 |
 | React Router | 8.5.3 | MIT | https://github.com/remix-run/react-router | 화면 경로 (의존: @remix-run/route-pattern, cookie-es — MIT) |
-| nginx-unprivileged (이미지) | nginxinc/nginx-unprivileged:1.31.7-alpine3.24 (+ 빌드 때 brotli-libs=1.2.1-r0 고정 설치) | nginx: BSD-2-Clause (이미지 내 OS 패키지는 각자 라이선스) | https://github.com/nginx/docker-nginx-unprivileged | 프론트 정적 파일 제공 (비루트 UID 101, :8081). 1.30.6은 CRITICAL 4건이라 제외 |
+| nginx-unprivileged (이미지) | nginxinc/nginx-unprivileged:1.31.7-alpine3.24 (+ 빌드 때 brotli-libs=1.2.1-r0 고정 설치) | nginx: BSD-2-Clause (이미지 내 OS 패키지는 각자 라이선스) | https://github.com/nginx/docker-nginx-unprivileged | 프론트 정적 파일 제공 (비루트 UID 101, :8081). 1.30.6은 이미지 CRITICAL 5건(nginx 4 + brotli-libs 1)이라 제외 |
 | Node.js (이미지, 빌드) | node:26.14.0-trixie-slim (LTS Lithium) | MIT | https://hub.docker.com/_/node | 프론트 빌드 단계, 로컬 Vite 개발 서버 |
 | Vite (빌드) | 8.4.1 | MIT | https://github.com/vitejs/vite | 개발 서버·번들 (의존: rolldown 1.3.4 MIT, lightningcss 1.33.0 MPL-2.0, postcss 8.5.34 MIT 등) |
 | @vitejs/plugin-react (빌드) | 6.3.1 | MIT | https://github.com/vitejs/vite-plugin-react | JSX 변환 |
 | TypeScript (빌드) | 7.0.2 | Apache-2.0 | https://github.com/microsoft/typescript-go | 타입 검사 |
 | @types/react, @types/react-dom (빌드) | 19.3.3 / 19.3.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped | 타입 정의 |
 | Playwright for Python (이미지, 로컬 검증 전용) | mcr.microsoft.com/playwright/python:v1.65.3-noble, playwright==1.65.3 | Apache-2.0 | https://github.com/microsoft/playwright-python | 브라우저 흐름 확인·화면 캡처 (`tests/app/e2e/capture.py`, VM 배포 캡처 `tools/capture_screens.py`), 배포물에 포함 안 됨 |
+
+### 리포트·측정 도구 (`tools/md2pdf.py`, `docs/diagrams/build_diagrams.py`, `scenarios/S1-failure/*.py`)
+
+Python 표준 라이브러리만 사용한다(추가 오픈소스 없음). PDF 변환은 PC에 설치된 Microsoft Edge의 headless 인쇄 기능을 호출만 한다.
+
+## 주의
+
+- Redis는 7.4부터 라이선스가 바뀌었다. 이 프로젝트는 7.0.15(BSD-3-Clause)를 쓴다.
+- GPL·AGPL 계열(HAProxy, Grafana, k6 등)은 수정·재배포 없이 실행만 한다.
+- 라이선스는 각 프로젝트의 LICENSE 파일로 최종 확인한다.

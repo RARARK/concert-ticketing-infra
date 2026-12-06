@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """docs/REPORT.md → HTML → PDF (표준 라이브러리 + Edge headless). 추가 오픈소스 없음.
 
-사용: python tools/md2pdf.py [입력=docs/REPORT.md] [출력=docs/REPORT.pdf]
+사용: python tools/md2pdf.py [입력=docs/REPORT.md] [출력=docs/REPORT.pdf] [--cover 표지.txt]
+--cover: 제출용 표지 한 장을 맨 앞에 붙인다. 표지 파일은 한 줄에 한 항목(예: "학번: ...")이며,
+개인정보가 들어가므로 저장소 밖에 두고 출력 PDF도 저장소 밖에 만든다. 본문은 표지 없는 PDF와 같다.
 지원하는 Markdown: 제목(#~####), 문단, 굵게(**), 인라인 코드(`), 링크, 이미지, 표(|), 목록(-, 1.; 들여쓰기 2단),
 인용(>), 코드 블록(```), 가로줄(---). 리포트가 쓰는 범위만 다룬다.
 이미지·링크 경로는 입력 파일 위치 기준이고, HTML을 입력과 같은 폴더에 임시로 만들어 상대 경로가 그대로 맞게 한다.
@@ -13,8 +15,14 @@ import subprocess
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-SRC = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "docs", "REPORT.md"))
-DST = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else os.path.splitext(SRC)[0] + ".pdf")
+ARGS = sys.argv[1:]
+COVER = None
+if "--cover" in ARGS:
+    i = ARGS.index("--cover")
+    COVER = os.path.abspath(ARGS[i + 1])
+    del ARGS[i:i + 2]
+SRC = os.path.abspath(ARGS[0] if len(ARGS) > 0 else os.path.join(ROOT, "docs", "REPORT.md"))
+DST = os.path.abspath(ARGS[1] if len(ARGS) > 1 else os.path.splitext(SRC)[0] + ".pdf")
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 
 CSS = """
@@ -40,6 +48,9 @@ ul, ol { margin: 3pt 0 3pt 16pt; padding: 0; }
 li { margin: 1.5pt 0; }
 hr { border: none; border-top: 1px solid #ddd; margin: 10pt 0; }
 a { color: #1a5fb4; text-decoration: none; }
+.cover { break-after: page; text-align: center; padding-top: 70mm; }
+.cover h1 { font-size: 22pt; margin-bottom: 30mm; }
+.cover p { font-size: 13pt; margin: 4mm 0; }
 """
 
 
@@ -196,6 +207,11 @@ def main():
         md = f.read()
     body = convert(md)
     title = re.search(r"^# (.*)$", md, re.M)
+    if COVER:
+        with open(COVER, encoding="utf-8") as f:
+            lines = [x.strip() for x in f if x.strip()]
+        body = ('<div class="cover"><h1>' + inline(title.group(1) if title else "REPORT") + "</h1>"
+                + "".join(f"<p>{html.escape(x)}</p>" for x in lines) + "</div>" + body)
     page = (f'<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>{html.escape(title.group(1) if title else "REPORT")}'
             f"</title><style>{CSS}</style></head><body>{body}</body></html>")
     tmp = os.path.join(os.path.dirname(SRC), "_report_print.html")
