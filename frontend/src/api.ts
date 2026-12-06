@@ -73,8 +73,20 @@ export type VersionInfo = {
   flags?: { lock_mode: string; cache_enabled: boolean; queue_enabled: boolean };
 };
 
+// 대기열 상태 (앱 queue.py QueueStatus.body). position은 대기 순번(1부터), 대기 중일 때만 값이 있다.
+// 대기열이 꺼진 구성에서는 서버가 바로 admitted로 답한다
+export type QueueState = {
+  state: "waiting" | "admitted" | "soldout";
+  position: number | null;
+  poll_seconds: number;
+};
+
 export const api = {
   version: async () => (await request<VersionInfo>("GET", "/api/version")).data,
+  queueEnter: async (concertId: number) =>
+    (await request<QueueState>("POST", `/api/queue/${concertId}/enter`)).data,
+  queueStatus: async (concertId: number) =>
+    (await request<QueueState>("GET", `/api/queue/${concertId}/status`)).data,
   concerts: async () => (await request<Concert[]>("GET", "/api/concerts")).data,
   layout: async (concertId: number) => (await request<Layout>("GET", `/api/concerts/${concertId}/layout`)).data,
   hold: async (concertId: number, seatId: number) =>
@@ -98,7 +110,12 @@ export async function fetchSeats(concertId: number, prev: SeatsData | undefined)
   let res: Response;
   try {
     res = await fetch(`/api/concerts/${concertId}/seats`, {
-      headers: { Accept: "application/json", ...(prev ? { "If-None-Match": `"${prev.etag}"` } : {}) },
+      // X-User-Id: 대기열을 켜면 서버가 입장한 사용자인지 확인한다 (없으면 403 not_admitted)
+      headers: {
+        Accept: "application/json",
+        "X-User-Id": getUserId(),
+        ...(prev ? { "If-None-Match": `"${prev.etag}"` } : {}),
+      },
       cache: "no-store",
       signal: ctrl.signal,
     });

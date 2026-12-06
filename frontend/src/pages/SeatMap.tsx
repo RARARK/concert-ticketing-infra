@@ -5,6 +5,7 @@ import { api, ApiError, fetchSeats, type SeatsData } from "../api";
 import { addHold, pruneExpired, useMyHolds } from "../holds";
 import { seatLabel } from "../format";
 import ErrorNotice, { describe } from "../components/ErrorNotice";
+import { isNotAdmitted, useQueueReenter } from "../components/QueueGate";
 
 const POLL_MS = 1500; // 좌석 상태 폴링 (기획서 1~2초, 앱 지시서 4절)
 
@@ -31,6 +32,7 @@ export default function SeatMap() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [message, setMessage] = useState<string | null>(null);
+  const reenter = useQueueReenter();
 
   const layoutQ = useQuery({
     queryKey: ["layout", concertId],
@@ -50,6 +52,10 @@ export default function SeatMap() {
     () => new Map(myHolds.filter((h) => h.concertId === concertId).map((h) => [h.seatId, h.holdId])),
     [myHolds, concertId],
   );
+  // 좌석 조회가 403 not_admitted (입장 세션 만료·예매 확정 뒤 퇴장) → 다시 줄 서기
+  useEffect(() => {
+    if (isNotAdmitted(seatsQ.error)) reenter();
+  }, [seatsQ.error, reenter]);
   useEffect(() => {
     const t = setInterval(pruneExpired, 1000);
     return () => clearInterval(t);
@@ -63,6 +69,10 @@ export default function SeatMap() {
       navigate(`/checkout/${h.hold_id}`);
     },
     onError: (e) => {
+      if (isNotAdmitted(e)) {
+        reenter(); // 입장 세션 만료 → 다시 줄 서기
+        return;
+      }
       if (e instanceof ApiError && e.status === 409) {
         setMessage(e.reason === "sold" ? "이미 예매된 좌석입니다." : "방금 다른 사람이 선점한 좌석입니다.");
       } else {

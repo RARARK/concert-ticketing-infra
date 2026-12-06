@@ -1,5 +1,6 @@
 import { NavLink, Route, Routes } from "react-router";
 import VersionBadge from "./components/VersionBadge";
+import QueueGate from "./components/QueueGate";
 import ConcertList from "./pages/ConcertList";
 import SeatMap from "./pages/SeatMap";
 import Checkout from "./pages/Checkout";
@@ -22,7 +23,14 @@ export default function App() {
       <main>
         <Routes>
           <Route path="/" element={<ConcertList />} />
-          <Route path="/concerts/:concertId" element={<SeatMap />} />
+          <Route
+            path="/concerts/:concertId"
+            element={
+              <QueueGate>
+                <SeatMap />
+              </QueueGate>
+            }
+          />
           <Route path="/checkout/:holdId" element={<Checkout />} />
           <Route path="/bookings" element={<Bookings />} />
           <Route path="*" element={<p className="notice">페이지를 찾을 수 없습니다.</p>} />

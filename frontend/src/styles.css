@@ -56,6 +56,10 @@ main { flex: 1; padding: 1.5rem; max-width: 1100px; width: 100%; margin: 0 auto;
 .notice.ok { background: #e4f6e9; }
 .hint { color: var(--muted); font-size: 0.85rem; }
 
+.queue { max-width: 32rem; margin: 3rem auto; text-align: center; }
+.queue-pos { font-size: 1.4rem; margin: 1rem 0; }
+.queue-pos strong { font-size: 2.4rem; color: var(--accent); }
+
 .legend { display: flex; gap: 1.25rem; flex-wrap: wrap; align-items: center; font-size: 0.85rem; margin-bottom: 0.5rem; }
 .legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
 .legend .poll { color: var(--muted); margin-left: auto; }
